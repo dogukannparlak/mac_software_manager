@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-11-11
+
+### Changed
+
+- **Menu bar "Open Guide" is now "Open App"** and always opens the Updates
+  page, whatever page the window was last on.
+
 ## [1.7.0] - 2026-11-05
 
 "Update Everything" now updates every row on screen, and Homebrew apps are
