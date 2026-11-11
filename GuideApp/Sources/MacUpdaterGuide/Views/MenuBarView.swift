@@ -253,10 +253,12 @@ struct MenuBarView: View {
 
             MenuActionButton(
                 title: UIStrings.openGuide[loc.language],
-                symbol: "book"
+                symbol: "macwindow"
             ) {
                 // In menu-bar-only mode there is no Dock icon to click, so the
-                // window has to be pulled forward explicitly.
+                // window has to be pulled forward explicitly. Always lands on
+                // Updates, the page people open the app for.
+                navigation.show(.updates)
                 openWindow(id: "guide")
                 NSApp.activate(ignoringOtherApps: true)
             }

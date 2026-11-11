@@ -47,7 +47,7 @@ enum UIStrings {
     /// Per-row status while a single-item update is waiting for a free slot.
     static let queuedRowStatus = Localized("Queued", "Sırada")
     static let refreshNow = Localized("Refresh Now", "Şimdi Yenile")
-    static let openGuide = Localized("Open Guide", "Rehberi Aç")
+    static let openGuide = Localized("Open App", "Uygulamayı Aç")
     static let settings = Localized("Settings…", "Ayarlar…")
     static let quit = Localized("Quit", "Çık")
 

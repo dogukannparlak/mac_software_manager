@@ -158,11 +158,11 @@ extension GuideContent {
                         ),
                         Localized(
                             """
-                            \"Refresh Now\" collects the data again, \"Open Guide\" opens this window, \"Settings…\" \
+                            \"Refresh Now\" collects the data again, \"Open App\" opens this window, \"Settings…\" \
                             goes straight to General, and \"Quit\" closes the app.
                             """,
                             """
-                            \"Şimdi Yenile\" veriyi yeniden toplar, \"Rehberi Aç\" bu pencereyi açar, \"Ayarlar…\" \
+                            \"Şimdi Yenile\" veriyi yeniden toplar, \"Uygulamayı Aç\" bu pencereyi açar, \"Ayarlar…\" \
                             doğruca Genel'e gider ve \"Çık\" uygulamayı kapatır.
                             """
                         )
