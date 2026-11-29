@@ -136,10 +136,6 @@ to open it on the first try. Either:
 
 Once only.
 
-> The 1.6.0 release is still a **draft** at the time of writing, so its assets
-> are not publicly downloadable yet. Until it is published, build the app from
-> source — see [Development](#development).
-
 ### 2. The engine and the migration wizard
 
 **From the app: nothing to do.** `MacUpdaterGuide.app` carries the whole engine
@@ -434,9 +430,9 @@ the subcommands below; anything else prints the usage banner and exits **2**.
 engine (the script and every `lib/*.sh`, verified as one set). It applies only
 to an engine installed from a terminal: the engine inside the app has no
 channel of its own and comes with the app. The setting exists and works, but
-**the `develop` branch is not currently published** — `origin` has `main` and
-`feature/debug-page` only — so selecting Beta today points self-update at a
-branch that is not there. Stay on Stable unless a `develop` branch is
+**the `develop` branch is not currently published** — `origin` has no
+`develop` branch — so selecting Beta today points self-update at a branch that
+is not there. Stay on Stable unless a `develop` branch is
 announced.
 
 ## Configuration files
