@@ -231,7 +231,6 @@ struct ContentView: View {
         // The counts above come from the inventory, which only the Installed
         // Apps and CLI Tools pages used to reload - so after a refresh they
         // stayed at whatever they were until one of those pages was opened.
-        .task(id: toolkit.snapshot.lastCheck) { await inventory.load() }
     }
 
     /// A plain grey count next to a sidebar entry; nothing while it is zero,

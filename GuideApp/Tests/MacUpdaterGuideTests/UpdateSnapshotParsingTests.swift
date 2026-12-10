@@ -10,6 +10,18 @@ import XCTest
 /// point for why it is split out from the disk-reading version), no
 /// filesystem involved - the same reasoning UpdateProgressParsingTests uses.
 final class UpdateSnapshotParsingTests: XCTestCase {
+    func testAnEmptySnapshotRequiresASuccessfulCheck() {
+        var snapshot = UpdateSnapshot()
+        XCTAssertFalse(snapshot.isVerified)
+        XCTAssertNil(snapshot.emptyStateDetail)
+
+        snapshot.lastCheck = Date()
+        XCTAssertTrue(snapshot.isVerified)
+
+        snapshot.hasQueryFailures = true
+        XCTAssertFalse(snapshot.isVerified)
+        XCTAssertNotNil(snapshot.emptyStateDetail)
+    }
 
     // MARK: - homebrewItems (brew_outdated: src|token|installed|current|pinned)
 
@@ -19,7 +31,7 @@ final class UpdateSnapshotParsingTests: XCTestCase {
         let items = UpdateSnapshot.homebrewItems(lines: [Self.canonicalCaskLine], ignoring: IgnoreList())
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items.first?.source, .cask)
-        XCTAssertEqual(items.first?.id, "brew:alt-tab")
+        XCTAssertEqual(items.first?.id, "cask:alt-tab")
         XCTAssertEqual(items.first?.currentVersion, "11.4.3")
         XCTAssertEqual(items.first?.newVersion, "11.4.4")
         XCTAssertEqual(items.first?.link?.absoluteString, "https://formulae.brew.sh/cask/alt-tab")
@@ -29,6 +41,14 @@ final class UpdateSnapshotParsingTests: XCTestCase {
         let items = UpdateSnapshot.homebrewItems(lines: ["formula|awscli|2.1|2.2|0"], ignoring: IgnoreList())
         XCTAssertEqual(items.first?.source, .formula)
         XCTAssertEqual(items.first?.link?.absoluteString, "https://formulae.brew.sh/formula/awscli")
+    }
+
+    func testFormulaAndCaskWithTheSameTokenKeepDistinctRowIDs() {
+        let items = UpdateSnapshot.homebrewItems(
+            lines: ["brew|demo|1|2|0", "cask|demo|3|4|0"], ignoring: IgnoreList()
+        )
+        XCTAssertEqual(items.map(\.id), ["brew:demo", "cask:demo"])
+        XCTAssertEqual(items.map(\.name), ["demo", "demo"])
     }
 
     func testPinnedPackageIsExcluded() {

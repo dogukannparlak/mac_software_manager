@@ -304,7 +304,7 @@ canonical_result() {
 #
 # The timestamp is the one field a test cannot pin (it is the clock), so it is
 # swapped for the document's own before comparing.
-CANONICAL_ENGINE="v1|1755400000|2|1.5.0"
+CANONICAL_ENGINE="v1|1755400000|3|1.5.0"
 
 canonical_engine() {
     printf 'v1|1755400000|%s' "${1#v1|*|}"
@@ -337,7 +337,7 @@ canonical_engine() {
     # depending on the new entry.
     run run_zsh_snippet 'echo "$ENGINE_CONTRACT"'
     [ "$status" -eq 0 ]
-    [ "$output" = "2" ]
+    [ "$output" = "3" ]
 }
 
 @test "engine_write stamps the record with the current time" {
@@ -437,5 +437,5 @@ canonical_engine() {
         cat "'"$TEST_HOME"'/Library/Application Support/MacSoftwareUpdater/cache/engine" 2>/dev/null
     '
     assert_contains "exit=1" "$output"
-    assert_matches "*v1|*|2|*" "$output"
+    assert_matches "*v1|*|3|*" "$output"
 }

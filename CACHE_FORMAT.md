@@ -42,6 +42,15 @@ match breaks a test on whichever side has the stale code.
 
 ### `progress`
 
+The bundled app assigns each watched invocation a UUID in
+`GUIDEAPP_PROGRESS_RUN_ID`. That process writes `cache/progress-runs/<UUID>`
+using the same format, and a Terminal launcher passes the UUID to its child.
+The watcher attributes progress and errors only to that file and removes it
+after the run. Standalone CLI invocations and older engines use
+`cache/progress`. Current CLI writers acquire a non-blocking progress lock
+before the first write so overlapping standalone invocations cannot replace
+or finalize each other's record.
+
 Live status of the update currently running (or the last one that ran), read
 by the app roughly every 700ms while a run is in flight.
 
@@ -152,13 +161,14 @@ v1|epoch|contract|release
 
 Canonical example (used verbatim by both test suites):
 ```
-v1|1755400000|2|1.5.0
+v1|1755400000|3|1.5.0
 ```
 
 | Contract | The reader may rely on |
 |---|---|
 | `1` | Single-item run results (`results/`, `result_write`) and this record itself |
 | `2` | Migration candidates (`migration_candidates`, the `scan_migration` action) and the `migrate_app` / `migrate_app_in_terminal` actions, including the `migrate` result kind and its reasons |
+| `3` | App-scoped progress files in `progress-runs/` and Homebrew/App Store query failure markers |
 
 - **Why a number of its own and not the release version.** The two answer
   different questions. `<bitbar.version>` is stamped from `VERSION` by
@@ -322,7 +332,7 @@ the writer, so adding a version field means updating all of the following in
 lockstep, not just the writer:
 
 - Writer: `brew_outdated_normalized()` (`lib/updaters.sh`)
-- `brew_outdated_tokens()` (`lib/updaters.sh`) - `${${(s:|:)line}[2]}`
+- `brew_is_outdated()` (`lib/updaters.sh`) - matches the source and token during single-item verification
 - The system update flow (`run_mode_system`, `lib/run_modes.sh`) - `outdated_fields[1..5]`, plus its verify pass - `${${(s:|:)verify_line}[2]}`
 - The menu-render filtering pass (`render_menu`, `lib/menu.sh`) - `entry_fields[1..5]`
 - The menu-render display pass (`lib/menu.sh`, the monitored-items submenu) - `entry_fields[1..4]`
@@ -342,6 +352,17 @@ cask|alt-tab|11.4.3|11.4.4|0
   `collect_cache_data`, `collect_cache_for_item`, and `run_mode_system`'s
   verify pass, which stores the list it re-read after upgrading).
 - Swift reader: `UpdateSnapshot.homebrewItems()`, `UpdateSnapshot.swift`.
+
+### Package query failures
+
+`brew_outdated_query_failed` and `mas_outdated_query_failed` exist while the
+latest query for that source has failed. Each file contains one epoch in
+seconds, the last successful query time for that source, or `0` when it has
+never succeeded. A failure preserves the last list. A successful write to
+the corresponding list clears the marker.
+
+- Writer: `cache_record_query_failure()`, `lib/cache.sh`.
+- Swift reader: `UpdateSnapshot.load()`, `UpdateSnapshot.swift`.
 
 ### `brew_metadata`
 
@@ -442,11 +463,14 @@ shim inside an application bundle), `local` (a standalone executable in
 `version` and `location` may be empty. `location` is what the source needs to
 act on the package: the module path for `go` (what `go install` takes), the
 bundle for `app`, the resolved file for `local`, the install location for
-`pkg`. Example:
+`pkg`, and the install source for `cargo`. Cargo records use `crates.io` or
+`source:<description>`. An empty Cargo location in an older cache means the
+source is unknown until the next scan. Example:
 ```
 npm|@anthropic-ai/claude-code|2.0.14|
 local|claude|2.0.14|/Users/me/.local/share/claude/versions/2.0.14/claude
 go|gopls|0.16.2|golang.org/x/tools/gopls
+cargo|ripgrep|14.1.0|crates.io
 ```
 A reader skips sources it does not know, so a newer engine can add one.
 - Writer: `collect_other_packages()`, `lib/updaters.sh`.
@@ -467,6 +491,8 @@ scan. Only a strictly newer version is written. Example:
 npm|typescript|5.4.5|5.6.3
 local|claude|2.1.290|2.1.295
 ```
+Cargo is checked against crates.io only when the installed crate was listed
+from that registry.
 - Writer: `collect_other_outdated()`, `lib/updaters.sh`.
 - Swift reader: `OtherPackage.parse(packages:outdated:)`, `OtherPackage.swift`.
 
@@ -569,6 +595,7 @@ v1|1755400000|cask|alt-tab|AltTab|fail|still-outdated
 |---|---|---|
 | *(empty)* | both | `status` is `ok`; there is nothing to explain |
 | `still-outdated` | `run single` | The upgrade command reported success, but the item is still on the outdated list afterwards - the shell verifies, it never trusts an exit code |
+| `post-check-failed` | `run single`, bulk update history | The update command ran, but the package manager could not verify its outcome |
 | `timeout` | `run single` | `mas` was killed at `MAS_UPGRADE_TIMEOUT` (`lib/utils.sh`) - a hang guard tripping, not the App Store refusing |
 | `command-failed` | `run single` | brew/mas exited non-zero; what it printed is the detail |
 | `mas-disabled` | `run single` | App Store support is turned off |
@@ -608,8 +635,8 @@ v1|1755400000|cask|alt-tab|AltTab|fail|still-outdated
   cache refresh (a reader may take it as "now go look at the list") and
   **before** the final `progress_write` (a terminal-mode run is resolved off
   that line, and the record has to be there when it is).
-- **Reading them.** Match on `kind`+`id`: `brew`/`cask` map to GuideApp's
-  `brew:<token>`, `app` to `app:<name>`, `migrate` to `migrate:<token>` (the
+- **Reading them.** Match on `kind`+`id`: `brew` maps to `brew:<token>`,
+  `cask` to `cask:<token>`, `app` to `app:<name>`, `migrate` to `migrate:<token>` (the
   cask the app was being moved *to* - `ToolkitController.migrationItemPrefix`
   is the one place that prefix is spelled), and `mas` to *either* `mas:<id>`
   or `manual:<id>` - one shell kind covers both sources, since an Apple app

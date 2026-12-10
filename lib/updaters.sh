@@ -28,8 +28,11 @@ brew_outdated_normalized() {
         src="brew"
         [[ "$kind" == "casks" ]] && src="cask"
 
-        count=$(plutil -extract "$kind" raw -o - "$json_file" 2>/dev/null) || continue
-        [[ "$count" =~ ^[0-9]+$ ]] || continue
+        if ! count=$(plutil -extract "$kind" raw -expect array -o - "$json_file" 2>/dev/null) ||
+            [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            rm -f "$json_file"
+            return 1
+        fi
 
         for (( idx = 0; idx < count; idx++ )); do
             name=$(plutil -extract "${kind}.${idx}.name" raw -o - "$json_file" 2>/dev/null) || continue
@@ -73,14 +76,6 @@ brew_outdated_normalized() {
 # failures, quarantined casks, apps that refuse to close). History is only
 # trustworthy if it records what the package manager reports afterwards.
 
-# Tokens Homebrew currently reports as outdated, one per line
-brew_outdated_tokens() {
-    local line
-    for line in "${(@f)$(brew_outdated_normalized)}"; do
-        [[ -n "$line" ]] && print -r -- "${${(s:|:)line}[2]}"
-    done
-}
-
 # First field of every 'mas <subcommand>' line that starts with a numeric App
 # Store ID, one per line. Reads the whole output before matching on purpose:
 # piping mas into a short-circuiting reader (grep -q, head) kills it with
@@ -88,12 +83,14 @@ brew_outdated_tokens() {
 # indistinguishable from "no match".
 mas_ids_from() {
     command -v mas &> /dev/null || return 0
-    local line trimmed
-    for line in "${(@f)$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas "$1" 2>/dev/null || true)}"; do
+    local line trimmed output
+    output=$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas "$1" 2>/dev/null) || return 2
+    for line in "${(@f)output}"; do
         trimmed="${line#"${line%%[![:space:]]*}"}"
         [[ "$trimmed" =~ ^[0-9]+ ]] || continue
         print -r -- "${trimmed%% *}"
     done
+    return 0
 }
 
 # App Store IDs currently reported as outdated, one per line
@@ -106,11 +103,12 @@ mas_installed_ids() {
     mas_ids_from list
 }
 
-# Exact-match lookups (no regex: brew tokens contain '+', '.' and '@')
+# Exact source and token match. Exit 1 means clean, 2 means no query result.
 brew_is_outdated() {
-    local target="$1" tok
-    for tok in "${(@f)$(brew_outdated_tokens)}"; do
-        [[ "$tok" == "$target" ]] && return 0
+    local target="$1" type="$2" rows row
+    rows="$(brew_outdated_normalized)" || return 2
+    for row in "${(@f)rows}"; do
+        [[ "$row" == "$type|$target|"* ]] && return 0
     done
     return 1
 }
@@ -124,12 +122,13 @@ brew_is_outdated() {
 # stderr is replayed after each attempt (the app reads it for the failure
 # reason); stdout is untouched and live. Waits 5s, then 10s; BREW_LOCK_RETRY_DELAY=0 in tests.
 brew_upgrade_retrying() {
-    local id="$1" attempt=1 max=3 rc errf
-    errf="$(mktemp "${TMPDIR:-/tmp}/brew_upgrade_err.XXXXXX")" || { brew upgrade "$id"; return $?; }
+    local id="$1" type="$2" kind_flag="--formula" attempt=1 max=3 rc errf
+    [[ "$type" == "cask" ]] && kind_flag="--cask"
+    errf="$(mktemp "${TMPDIR:-/tmp}/brew_upgrade_err.XXXXXX")" || { brew upgrade "$kind_flag" -- "$id"; return $?; }
 
     while true; do
         rc=0
-        brew upgrade "$id" 2> "$errf" || rc=$?
+        brew upgrade "$kind_flag" -- "$id" 2> "$errf" || rc=$?
         cat "$errf" >&2
         (( rc == 0 )) && break
         if (( attempt < max )) && grep -qE "already in progress|Another active Homebrew" "$errf"; then
@@ -146,8 +145,9 @@ brew_upgrade_retrying() {
 }
 
 mas_is_outdated() {
-    local target="$1" app_id
-    for app_id in "${(@f)$(mas_outdated_ids)}"; do
+    local target="$1" app_id outdated
+    outdated=$(mas_outdated_ids) || return 2
+    for app_id in "${(@f)outdated}"; do
         [[ "$app_id" == "$target" ]] && return 0
     done
     return 1

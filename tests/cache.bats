@@ -104,6 +104,54 @@ load "test_helper"
     [ "$output" = "" ]
 }
 
+@test "failed package checks retain their last successful timestamp until recovery" {
+    run run_zsh_snippet '
+        cache_refresh_entry mas_outdated false
+        [[ ! -f "$CACHE_DIR/mas_outdated" ]] || exit 1
+        [[ "$(cache_get mas_outdated_query_failed)" == 0 ]] || exit 1
+        cache_put mas_outdated "old list"
+        touch -t "$(date -v-1H +%Y%m%d%H%M.%S)" "$CACHE_DIR/mas_outdated"
+        last_success=$(cache_mtime mas_outdated)
+        cache_refresh_entry mas_outdated false
+        cache_refresh_entry mas_outdated false
+        [[ "$(cache_get mas_outdated_query_failed)" == "$last_success" ]] || exit 1
+        [[ "$(cache_get mas_outdated)" == "old list" ]] || exit 1
+        cache_refresh_entry mas_outdated print -r -- "new list"
+        [[ ! -f "$CACHE_DIR/mas_outdated_query_failed" ]] || exit 1
+        cache_get mas_outdated
+    '
+    [ "$status" -eq 0 ]
+    [ "$output" = "new list" ]
+}
+
+@test "pin and unpin refresh the installed and pending cache before returning" {
+    run run_zsh_snippet '
+        brew() {
+            case "$1" in
+                pin) cache_put pin_fixture "$2" ;;
+                unpin) cache_put pin_fixture "" ;;
+                list) cache_get pin_fixture ;;
+                *) return 1 ;;
+            esac
+        }
+        brew_outdated_normalized() {
+            if [[ -n "$(cache_get pin_fixture)" ]]; then
+                echo "brew|jq|1|2|1"
+            else
+                echo "brew|jq|1|2|0"
+            fi
+        }
+        set_brew_pin_state pin jq || exit 1
+        [[ "$(cache_get brew_pinned)" == jq ]] || exit 1
+        [[ "$(cache_get brew_outdated)" == "brew|jq|1|2|1" ]] || exit 1
+        set_brew_pin_state unpin jq || exit 1
+        [[ -z "$(cache_get brew_pinned)" ]] || exit 1
+        cache_get brew_outdated
+    '
+    [ "$status" -eq 0 ]
+    [ "$output" = "brew|jq|1|2|0" ]
+}
+
 # cache_stale_tiers: reports each tier by name only when at least one of its
 # keys is missing/expired.
 

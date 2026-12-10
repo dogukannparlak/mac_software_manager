@@ -613,7 +613,7 @@ if [[ "$1" == "ignore_app" ]]; then
         "brew")
             # Said out loud: under 'set -e' a failing 'brew pin' used to end
             # the run here with its error thrown away and no dialog shown.
-            if ! brew pin "$id"; then
+            if ! set_brew_pin_state pin "$id"; then
                 echo "❌ Could not ignore $id: 'brew pin' failed." >&2
                 exit 1
             fi
@@ -637,7 +637,7 @@ if [[ "$1" == "unignore_app" ]]; then
         "brew")
             # Said out loud: under 'set -e' a failing 'brew unpin' used to end
             # the run here with its error thrown away and no dialog shown.
-            if ! brew unpin "$id"; then
+            if ! set_brew_pin_state unpin "$id"; then
                 echo "❌ Could not restore $id: 'brew unpin' failed." >&2
                 exit 1
             fi
@@ -802,8 +802,10 @@ if [[ "$1" == "brew_update" ]]; then
     # Refresh what that pull actually changes: the outdated list and
     # Homebrew's own freshness timestamp.
     progress_write "running" "analyze" "" "" ""
+    acquire_lock "cache" "$CACHE_LOCK_WAIT" || exit 1
     cache_refresh_entry "brew_outdated" brew_outdated_normalized
     cache_refresh_entry "brew_status"   collect_brew_status
+    release_lock "cache"
 
     echo "✅ Homebrew database is up to date."
     exit 0

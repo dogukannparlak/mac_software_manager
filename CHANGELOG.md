@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A queued tool cannot be started a second time from its context menu.
   Per-item progress ignores old records, catches fast Terminal runs and
   reports a failed process when no result record is available.
+- Terminal and background toolkit runs keep separate progress records.
+  Cancelling a migration scan immediately releases its slot, and tools
+  launched in Terminal remain marked active until their run ends.
 - Bulk runs preserve cached lists when post-update verification fails and
   show the affected items as unverified in history. Homebrew formula and
   cask verification distinguishes packages that share a token.
@@ -25,6 +28,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   source preferences, which the app now recognizes in its settings checks.
 - App bundle metadata is read directly from `Info.plist`, so migration and
   update checks can read it even when the preferences service is unavailable.
+- History appends and log trimming share a lock. A command that ignores
+  the timeout's termination signal is killed after a short grace period.
+- Cargo updates check the recorded and live package source before installing
+  from crates.io. Git, local and alternate-registry installs stay visible.
+- Homebrew formulae and casks sharing a token have independent rows and
+  receive explicit upgrade commands. Renamed casks use Homebrew's upgrade
+  path, and the history records failed renames and destination conflicts.
+- Update screens distinguish the first check, a failed package query and
+  a confirmed empty list. Pinning refreshes both Homebrew caches, and older
+  inventory scans cannot overwrite newer results.
+- Other package sources count toward the CLI Tools tab and its filters.
+  Filter selection and icon-only update actions have VoiceOver labels.
 
 ## [1.7.1] - 2026-11-11
 

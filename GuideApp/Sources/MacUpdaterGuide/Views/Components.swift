@@ -224,6 +224,9 @@ struct FilterChip: View {
             .foregroundStyle(isSelected ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(count.formatted()))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

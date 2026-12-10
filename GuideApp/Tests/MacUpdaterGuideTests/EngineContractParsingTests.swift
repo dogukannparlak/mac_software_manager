@@ -17,7 +17,7 @@ import XCTest
 final class EngineContractParsingTests: XCTestCase {
 
     /// The canonical example, used verbatim by both test suites.
-    private static let canonical = "v1|1755400000|2|1.5.0"
+    private static let canonical = "v1|1755400000|3|1.5.0"
     private static let canonicalDate = Date(timeIntervalSince1970: 1_755_400_000)
 
     // MARK: - Parsing
@@ -25,7 +25,7 @@ final class EngineContractParsingTests: XCTestCase {
     func testParsesTheCanonicalExampleFromCacheFormatDoc() {
         let record = EngineContract.parse(raw: Self.canonical)
         XCTAssertEqual(record?.recordedAt, Self.canonicalDate)
-        XCTAssertEqual(record?.contract, 2)
+        XCTAssertEqual(record?.contract, 3)
         XCTAssertEqual(record?.release, "1.5.0")
         XCTAssertEqual(record?.meetsRequirement, true)
     }

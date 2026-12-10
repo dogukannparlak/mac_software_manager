@@ -8,6 +8,11 @@ private enum UpdateDomain: Hashable {
     case cliTools
 }
 
+private enum UpdateToolFilter: Equatable {
+    case category(CLIToolCategory)
+    case otherSources
+}
+
 /// Everything waiting to be updated, in one place - the same data the menu bar
 /// shows, with room to actually read it.
 struct UpdatesView: View {
@@ -20,7 +25,7 @@ struct UpdatesView: View {
     @State private var warnings: [ConfigWarning] = []
     @State private var domain: UpdateDomain = .apps
     @State private var appSourceFilter: InstallSource?
-    @State private var cliCategoryFilter: CLIToolCategory?
+    @State private var cliFilter: UpdateToolFilter?
     @State private var showCancelConfirmation = false
 
     /// `snapshot.items` plus anything still showing a transient per-row
@@ -104,19 +109,21 @@ struct UpdatesView: View {
                 if displaySnapshot.items.isEmpty && otherUpdates.isEmpty {
                     Card {
                         HStack(spacing: 12) {
-                            Image(systemName: "checkmark.seal.fill")
+                            Image(systemName: emptyStateSymbol)
                                 .font(.title2)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(emptyStateTint)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(UIStrings.everythingUpToDate[loc.language])
+                                Text(emptyStateTitle)
                                     .font(.headline)
-                                Text(UIStrings.nothingPending[loc.language])
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
+                                if !toolkit.isRefreshing, let detail = toolkit.snapshot.emptyStateDetail {
+                                    Text(detail[loc.language])
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
-                } else if !displaySnapshot.items.isEmpty {
+                } else {
                     // Installed Apps vs CLI Tools as two switchable tabs -
                     // the same two pages the sidebar links to - each with its
                     // own filter-chip bar (install source for apps,
@@ -139,7 +146,7 @@ struct UpdatesView: View {
                         }
                     case .cliTools:
                         cliFilterBar
-                        if filteredCLIGroups.isEmpty {
+                        if filteredCLIGroups.isEmpty && filteredOtherUpdates.isEmpty {
                             Card {
                                 Text(UIStrings.noMatches[loc.language])
                                     .foregroundStyle(.secondary)
@@ -148,12 +155,11 @@ struct UpdatesView: View {
                             ForEach(filteredCLIGroups, id: \.category) { group in
                                 sourceGroup(title: group.category.label[loc.language], symbol: group.category.symbol, items: group.items)
                             }
+                            if !filteredOtherUpdates.isEmpty {
+                                OtherPackagesSection(packages: filteredOtherUpdates)
+                            }
                         }
                     }
-                }
-
-                if !otherUpdates.isEmpty {
-                    OtherPackagesSection(packages: otherUpdates)
                 }
             }
             .padding(28)
@@ -162,6 +168,11 @@ struct UpdatesView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .navigationTitle(UIStrings.navUpdates[loc.language])
+        .onChange(of: domainCounts, initial: true) {
+            guard domainCounts[domain] == 0,
+                  let available = domainCounts.first(where: { $0.value > 0 }) else { return }
+            domain = available.key
+        }
         .task(id: toolkit.snapshot.lastCheck) { warnings = ConfigWarning.check() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -200,9 +211,9 @@ struct UpdatesView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
             IconTile(
-                symbol: totalPending > 0 ? "arrow.down.circle.fill" : "checkmark.circle.fill",
+                symbol: totalPending > 0 ? "arrow.down.circle.fill" : emptyStateSymbol,
                 size: 56,
-                tint: totalPending > 0 ? .orange : .green
+                tint: totalPending > 0 ? .orange : emptyStateTint
             )
 
             VStack(alignment: .leading, spacing: 4) {
@@ -217,6 +228,12 @@ struct UpdatesView: View {
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
+
+                if totalPending > 0 && toolkit.snapshot.hasQueryFailures {
+                    Text(UIStrings.updateQueryFailed[loc.language])
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer(minLength: 0)
@@ -235,8 +252,23 @@ struct UpdatesView: View {
 
     private var headerTitle: String {
         totalPending == 0
-            ? UIStrings.everythingUpToDate[loc.language]
+            ? emptyStateTitle
             : String(format: UIStrings.updatesWaitingFormat[loc.language], totalPending)
+    }
+
+    private var emptyStateTitle: String {
+        (toolkit.isRefreshing ? UIStrings.checkingForUpdates : toolkit.snapshot.emptyStateTitle)[loc.language]
+    }
+
+    private var emptyStateSymbol: String {
+        if toolkit.isRefreshing { return "arrow.clockwise" }
+        if toolkit.snapshot.hasQueryFailures { return "exclamationmark.circle" }
+        return toolkit.snapshot.isVerified ? "checkmark.seal.fill" : "questionmark.circle"
+    }
+
+    private var emptyStateTint: Color {
+        if !toolkit.isRefreshing && toolkit.snapshot.hasQueryFailures { return .orange }
+        return !toolkit.isRefreshing && toolkit.snapshot.isVerified ? .green : .secondary
     }
 
     private var lastCheckText: String {
@@ -257,6 +289,12 @@ struct UpdatesView: View {
     private var appItems: [UpdateItem] { displaySnapshot.items.filter { $0.source != .formula } }
     private var cliItems: [UpdateItem] { displaySnapshot.items.filter { $0.source == .formula } }
 
+    private var cliCount: Int { cliItems.count + otherUpdates.count }
+
+    private var domainCounts: [UpdateDomain: Int] {
+        [.apps: appItems.count, .cliTools: cliCount]
+    }
+
     private var appSourceCounts: [InstallSource: Int] {
         Dictionary(grouping: appItems, by: { $0.source.installSource ?? .manual }).mapValues(\.count)
     }
@@ -271,14 +309,22 @@ struct UpdatesView: View {
     }
 
     private var filteredCLIGroups: [(category: CLIToolCategory, items: [UpdateItem])] {
-        guard let cliCategoryFilter else { return displaySnapshot.cliToolGroups }
-        return displaySnapshot.cliToolGroups.filter { $0.category == cliCategoryFilter }
+        switch cliFilter {
+        case .category(let category): return displaySnapshot.cliToolGroups.filter { $0.category == category }
+        case .otherSources: return []
+        case nil: return displaySnapshot.cliToolGroups
+        }
+    }
+
+    private var filteredOtherUpdates: [OtherPackage] {
+        if case .category = cliFilter { return [] }
+        return otherUpdates
     }
 
     private var domainSwitcher: some View {
-        Picker("", selection: $domain) {
+        Picker(UIStrings.navUpdates[loc.language], selection: $domain) {
             Text("\(UIStrings.navInstalled[loc.language]) (\(appItems.count))").tag(UpdateDomain.apps)
-            Text("\(UIStrings.navCLITools[loc.language]) (\(cliItems.count))").tag(UpdateDomain.cliTools)
+            Text("\(UIStrings.navCLITools[loc.language]) (\(cliCount))").tag(UpdateDomain.cliTools)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -318,10 +364,21 @@ struct UpdatesView: View {
             HStack(spacing: 8) {
                 FilterChip(
                     title: UIStrings.filterAll[loc.language],
-                    count: cliItems.count,
-                    isSelected: cliCategoryFilter == nil
+                    count: cliCount,
+                    isSelected: cliFilter == nil
                 ) {
-                    cliCategoryFilter = nil
+                    cliFilter = nil
+                }
+
+                if !otherUpdates.isEmpty {
+                    FilterChip(
+                        title: UIStrings.otherSourcesFilter[loc.language],
+                        count: otherUpdates.count,
+                        isSelected: cliFilter == .otherSources,
+                        tint: .teal
+                    ) {
+                        cliFilter = cliFilter == .otherSources ? nil : .otherSources
+                    }
                 }
 
                 ForEach(CLIToolCategory.allCases.sorted { $0.sortRank < $1.sortRank }) { category in
@@ -330,9 +387,9 @@ struct UpdatesView: View {
                         FilterChip(
                             title: category.label[loc.language],
                             count: count,
-                            isSelected: cliCategoryFilter == category
+                            isSelected: cliFilter == .category(category)
                         ) {
-                            cliCategoryFilter = (cliCategoryFilter == category) ? nil : category
+                            cliFilter = cliFilter == .category(category) ? nil : .category(category)
                         }
                     }
                 }
@@ -414,6 +471,7 @@ private struct UpdateDetailRow: View {
                     }
                     .buttonStyle(.borderless)
                     .help(link.absoluteString)
+                    .accessibilityLabel(Text(UIStrings.openInBrowser[loc.language]))
                 }
 
                 // Per-item actions, back from the old menu but somewhere they fit
@@ -445,6 +503,7 @@ private struct UpdateDetailRow: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .accessibilityLabel(Text(UIStrings.moreOptions[loc.language]))
             }
 
             // Directly under this row, not the whole page - the App Store way
@@ -553,6 +612,7 @@ private struct UpdateDetailRow: View {
             }
             .buttonStyle(.borderless)
             .help(UIStrings.cancelUpdate[loc.language])
+            .accessibilityLabel(Text(UIStrings.cancelUpdate[loc.language]))
         }
     }
 

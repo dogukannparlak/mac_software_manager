@@ -57,6 +57,16 @@ cache_put() {
     local tmp="$CACHE_DIR/.${key}.$$"
     print -r -- "$2" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$CACHE_DIR/$key" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    case "$key" in
+        brew_outdated|mas_outdated) rm -f "$CACHE_DIR/${key}_query_failed" || true ;;
+    esac
+}
+
+# Remember the last successful timestamp before extending the retry TTL.
+cache_record_query_failure() {
+    local key="$1"
+    [[ -f "$CACHE_DIR/${key}_query_failed" ]] ||
+        cache_put "${key}_query_failed" "$(cache_mtime "$key")"
 }
 
 # Refresh a single entry by running a command and storing its stdout.
@@ -80,12 +90,38 @@ cache_refresh_entry() {
 
     output=$("$@" 2>/dev/null) || rc=$?
 
+    if (( rc != 0 )); then
+        case "$key" in
+            brew_outdated|mas_outdated)
+                cache_record_query_failure "$key" || return 1
+                [[ ! -f "$CACHE_DIR/$key" ]] || touch "$CACHE_DIR/$key"
+                return 0
+                ;;
+        esac
+    fi
+
     if (( rc != 0 )) && [[ -f "$CACHE_DIR/$key" ]]; then
         touch "$CACHE_DIR/$key"
         return 0
     fi
 
     cache_put "$key" "$output"
+}
+
+set_brew_pin_state() {
+    local action="$1" id="$2" rc=0
+    if ! acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+        echo "A cache refresh is already running. Try again." >&2
+        return 1
+    fi
+    if brew "$action" "$id"; then
+        cache_refresh_entry "brew_pinned" brew list --pinned || rc=1
+        cache_refresh_entry "brew_outdated" brew_outdated_normalized || rc=1
+    else
+        rc=$?
+    fi
+    release_lock "cache"
+    return "$rc"
 }
 
 # Newest timestamp across the update tier: what "Last check" actually means
@@ -619,9 +655,10 @@ result_write() {
 #
 #   1  single-item run results (results/, result_write) and this record itself
 #   2  migration candidates (migration_candidates) and migrate_app
+#   3  isolated app progress (progress-runs/) and package query failures
 ENGINE_FILE="$CACHE_DIR/engine"
 ENGINE_FORMAT_VERSION="v1"
-ENGINE_CONTRACT="2"
+ENGINE_CONTRACT="3"
 
 # Usage: engine_write [release]
 #

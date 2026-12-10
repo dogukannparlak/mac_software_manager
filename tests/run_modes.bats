@@ -51,7 +51,7 @@ bats_require_minimum_version 1.5.0
         run_mode_single "$@"
     '
     assert_contains "Updating MyFakeName (1.0 -> 2.0)" "$output"
-    assert_contains "STUB brew upgrade my-fake-token" "$output"
+    assert_contains "STUB brew upgrade --formula -- my-fake-token" "$output"
 }
 
 @test "run_mode_single rejects missing arguments instead of recording success" {
@@ -117,6 +117,38 @@ bats_require_minimum_version 1.5.0
     assert_contains "Added to history log (fail)" "$output"
     assert_contains "|my-fake-token|fail" "$output"
     assert_contains "PROGRESS: v1|failed|single|MyFakeName||" "$output"
+}
+
+@test "run_mode_single upgrades and verifies the cask when a same-named formula remains outdated" {
+    run run_zsh_snippet '
+        brew() { print -r -- "$*" >> "$HOME/brew-calls"; }
+        brew_outdated_normalized() { print -r -- "brew|demo|1.0|2.0|0"; }
+        cask_download_watch_start() { :; }
+        cask_download_watch_stop() { :; }
+        collect_cache_for_item() { :; }
+        sleep() { :; }
+
+        ( run_mode_single run single cask demo Demo 3.0 4.0 )
+        cat "$HISTORY_FILE"
+    '
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TEST_HOME/brew-calls")" = "upgrade --cask -- demo" ]
+    assert_contains "|cask|Demo|3.0|4.0|demo|ok|" "$output"
+}
+
+@test "run_mode_single reports an unavailable Homebrew verification as failed" {
+    run run_zsh_snippet '
+        brew() { return 0; }
+        brew_outdated_normalized() { return 1; }
+        collect_cache_for_item() { :; }
+        sleep() { :; }
+
+        ( run_mode_single run single brew demo Demo 1.0 2.0 )
+        cat "$HISTORY_FILE"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "|brew|Demo|1.0|2.0|demo|fail|post-check-failed" "$output"
+    refute_contains "Update Complete!" "$output"
 }
 
 @test "run_mode_single still reports 'done' when a cache entry cannot be refreshed" {
@@ -531,7 +563,7 @@ latest_result_snippet='
         MAS_ENABLED=0 CLEANUP_ENABLED=0
         cache_put brew_outdated $'"'"'brew|demo|1.0|2.0|0\ncask|demo|3.0|4.0|0'"'"'
         brew_metadata_fresh() { return 0; }
-        brew() { return 0; }
+        brew() { print -r -- "$*" >> "$HOME/brew-calls"; }
         brew_outdated_normalized() { print -r -- "cask|demo|3.0|4.0|0"; }
         collect_cache_after_bulk_run() { :; }
         notify() { :; }
@@ -541,9 +573,81 @@ latest_result_snippet='
         cat "$HISTORY_FILE" "$PROGRESS_FILE"
     '
     [ "$status" -eq 0 ]
+    [ "$(sed -n '1p' "$TEST_HOME/brew-calls")" = "upgrade --formula -- demo" ]
+    [ "$(sed -n '2p' "$TEST_HOME/brew-calls")" = "upgrade --cask --greedy -- demo" ]
+    [ "$(wc -l < "$TEST_HOME/brew-calls" | tr -d ' ')" -eq 2 ]
     assert_contains "|brew|demo|1.0|2.0|demo|ok|" "$output"
     assert_contains "|cask|demo|3.0|4.0|demo|fail|still-outdated" "$output"
     assert_contains "v1|failed|complete-with-failures||1|2" "$output"
+}
+
+@test "run_mode_system preserves an app when Homebrew cannot upgrade its renamed cask" {
+    run run_zsh_snippet '
+        MAS_ENABLED=0 CLEANUP_ENABLED=0
+        cache_put brew_outdated "cask|old-name|1.0|2.0|0"
+        brew_metadata_fresh() { return 0; }
+        brew() {
+            echo "$1" >> "$HOME/brew-calls"
+            if [[ "$1" == upgrade ]]; then
+                echo "Warning: Cask old-name was renamed to new.name." >&2
+                echo "Error: It seems there is already an App at /Applications/Demo.app." >&2
+            fi
+            return 1
+        }
+        brew_outdated_normalized() { return 0; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$HISTORY_FILE" "$PROGRESS_FILE"
+    '
+    [ "$status" -eq 0 ]
+    [ "$(cat "$TEST_HOME/brew-calls")" = "upgrade" ]
+    assert_contains "An app already exists at the destination Homebrew reported" "$output"
+    assert_contains "old-name to new.name" "$output"
+    assert_contains "|cask|old-name|1.0|2.0|old-name|fail|cask-rename-failed" "$output"
+    assert_contains "v1|failed|complete-with-failures||1|1" "$output"
+}
+
+@test "run_mode_system checks the replacement token after Homebrew upgrades a renamed cask" {
+    run run_zsh_snippet '
+        MAS_ENABLED=0 CLEANUP_ENABLED=0
+        cache_put brew_outdated "cask|old-name|1.0|2.0|0"
+        brew_metadata_fresh() { return 0; }
+        brew() { echo "Warning: Cask old-name was renamed to new.name." >&2; }
+        brew_outdated_normalized() { print -r -- "cask|new.name|1.0|2.0|0"; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$HISTORY_FILE" "$PROGRESS_FILE"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "|cask|old-name|1.0|2.0|old-name|fail|still-outdated" "$output"
+    assert_contains "v1|failed|complete-with-failures||1|1" "$output"
+}
+
+@test "run_mode_system distinguishes a failed first query from an empty update list" {
+    run run_zsh_snippet '
+        MAS_ENABLED=0 CLEANUP_ENABLED=0
+        brew_metadata_fresh() { return 0; }
+        brew() { print -r -- "UNEXPECTED brew $*" >&2; return 2; }
+        brew_outdated_normalized() { return 1; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$PROGRESS_FILE"
+        print -r -- "MARKER: $(cache_get brew_outdated_query_failed)"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "Could not check Homebrew updates. Skipping Homebrew." "$output"
+    assert_contains "v1|failed|complete-with-failures||1|1" "$output"
+    assert_contains "MARKER: 0" "$output"
+    refute_contains "UNEXPECTED brew" "$output"
 }
 
 # --- brew_upgrade_retrying ---------------------------------------------------
@@ -561,9 +665,9 @@ latest_result_snippet='
                 echo "Error: Operation already in progress for node" >&2
                 return 1
             fi
-            echo "STUB upgraded $2"
+            echo "STUB upgraded ${argv[-1]}"
         }
-        brew_upgrade_retrying node
+        brew_upgrade_retrying node brew
         echo "rc=$? calls=$(wc -l < "$calls" | tr -d " ")"
     '
     assert_contains "STUB upgraded node" "$output"
@@ -574,7 +678,7 @@ latest_result_snippet='
     run run_zsh_snippet '
         BREW_LOCK_RETRY_DELAY=0
         brew() { echo "Error: Operation already in progress for node" >&2; return 1; }
-        brew_upgrade_retrying node
+        brew_upgrade_retrying node brew
         echo "rc=$?"
     '
     assert_contains "rc=1" "$output"
@@ -585,7 +689,7 @@ latest_result_snippet='
         BREW_LOCK_RETRY_DELAY=0
         calls=$(mktemp)
         brew() { print x >> "$calls"; echo "Error: no such formula" >&2; return 1; }
-        brew_upgrade_retrying node
+        brew_upgrade_retrying node brew
         echo "rc=$? calls=$(wc -l < "$calls" | tr -d " ")"
     '
     assert_contains "rc=1 calls=1" "$output"
@@ -601,4 +705,12 @@ JSON
         brew_outdated_normalized
     '
     assert_contains "brew|aws-c-mqtt|1.1.0|1.1.1|0" "$output"
+}
+
+@test "brew_outdated_normalized rejects an incomplete Homebrew response" {
+    run run_zsh_snippet '
+        brew() { print -r -- "{\"formulae\":[]}"; }
+        brew_outdated_normalized
+    '
+    [ "$status" -eq 1 ]
 }

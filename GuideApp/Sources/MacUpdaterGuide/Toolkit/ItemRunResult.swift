@@ -39,6 +39,8 @@ struct ItemRunResult: Equatable, Sendable {
         case stillOutdated = "still-outdated"
         /// The package manager's post-update query failed.
         case postCheckFailed = "post-check-failed"
+        /// Homebrew reported a renamed cask but did not complete the upgrade.
+        case caskRenameFailed = "cask-rename-failed"
         /// `mas` was killed at `MAS_UPGRADE_TIMEOUT` (lib/utils.sh) - the
         /// download outran the hang guard, which is not the same as the App
         /// Store refusing it.
@@ -105,6 +107,11 @@ struct ItemRunResult: Equatable, Sendable {
                 return Localized(
                     "The package manager could not confirm whether the update succeeded.",
                     "Paket yöneticisi güncellemenin başarılı olup olmadığını doğrulayamadı."
+                )
+            case .caskRenameFailed:
+                return Localized(
+                    "Homebrew could not confirm the renamed cask was upgraded. Review its error before retrying.",
+                    "Homebrew, adı değişen cask'in güncellendiğini doğrulayamadı. Tekrar denemeden önce Homebrew hatasını inceleyin."
                 )
             case .timedOut:
                 return Localized(
@@ -262,7 +269,7 @@ struct ItemRunResult: Equatable, Sendable {
     /// run was about; the app name rides along in `name`.
     var candidateItemIDs: [String] {
         switch kind {
-        case "brew", "cask": return ["brew:\(id)"]
+        case "brew", "cask": return ["\(kind):\(id)"]
         case "mas": return ["mas:\(id)", "manual:\(id)"]
         case "app": return ["app:\(id)"]
         case "migrate": return ["migrate:\(id)"]

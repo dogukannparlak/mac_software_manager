@@ -99,9 +99,13 @@ final class ItemRunResultParsingTests: XCTestCase {
 
     // MARK: - Which row a record belongs to
 
-    func testHomebrewKindsMapToTheBrewItemID() {
-        XCTAssertEqual(record(kind: "cask", id: "alt-tab").candidateItemIDs, ["brew:alt-tab"])
-        XCTAssertEqual(record(kind: "brew", id: "awscli").candidateItemIDs, ["brew:awscli"])
+    func testHomebrewRecordMatchesOnlyThePackageTypeItUpdated() {
+        let cask = record(kind: "cask", id: "demo")
+        let formula = record(kind: "brew", id: "demo")
+        XCTAssertEqual(cask.candidateItemIDs, ["cask:demo"])
+        XCTAssertEqual(formula.candidateItemIDs, ["brew:demo"])
+        XCTAssertFalse(cask.matches(itemID: "brew:demo"))
+        XCTAssertFalse(formula.matches(itemID: "cask:demo"))
     }
 
     func testMasKindMatchesBothAppStoreAndManualRows() {
@@ -134,7 +138,7 @@ final class ItemRunResultParsingTests: XCTestCase {
         // reported - must not answer for the run asking now.
         let result = record(kind: "cask", id: "alt-tab", at: 1_755_400_000)
         let startedAt = Date(timeIntervalSince1970: 1_755_400_600)
-        XCTAssertFalse(result.belongs(toRun: "brew:alt-tab", startedAt: startedAt))
+        XCTAssertFalse(result.belongs(toRun: "cask:alt-tab", startedAt: startedAt))
     }
 
     func testARecordWrittenInTheSameSecondTheRunStartedStillCounts() {
@@ -143,13 +147,13 @@ final class ItemRunResultParsingTests: XCTestCase {
         // the run that wrote it.
         let result = record(kind: "cask", id: "alt-tab", at: 1_755_400_000)
         let startedAt = Date(timeIntervalSince1970: 1_755_400_000.6)
-        XCTAssertTrue(result.belongs(toRun: "brew:alt-tab", startedAt: startedAt))
+        XCTAssertTrue(result.belongs(toRun: "cask:alt-tab", startedAt: startedAt))
     }
 
     func testARecordForAnotherItemNeverBelongsToThisRun() {
         let result = record(kind: "cask", id: "rectangle", at: 1_755_400_000)
         let startedAt = Date(timeIntervalSince1970: 1_755_399_000)
-        XCTAssertFalse(result.belongs(toRun: "brew:alt-tab", startedAt: startedAt))
+        XCTAssertFalse(result.belongs(toRun: "cask:alt-tab", startedAt: startedAt))
     }
 
     // MARK: - Wording
@@ -204,10 +208,10 @@ final class ItemRunResultParsingTests: XCTestCase {
     }
 
     func testAMigrationRecordDoesNotMatchTheCaskUpdateRow() {
-        // Same token, different thing: "brew:alt-tab" is the row for updating
+        // Same token, different thing: "cask:alt-tab" is the row for updating
         // an installed cask, "migrate:alt-tab" is the row for handing an
         // unmanaged app over to it. One record must never resolve the other.
-        XCTAssertFalse(record(kind: "migrate", id: "alt-tab").matches(itemID: "brew:alt-tab"))
+        XCTAssertFalse(record(kind: "migrate", id: "alt-tab").matches(itemID: "cask:alt-tab"))
         XCTAssertFalse(record(kind: "cask", id: "alt-tab").matches(itemID: "migrate:alt-tab"))
     }
 

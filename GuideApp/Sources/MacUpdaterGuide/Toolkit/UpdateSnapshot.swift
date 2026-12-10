@@ -78,8 +78,21 @@ struct UpdateSnapshot: Sendable {
     var lastCheck: Date?
     var installedCount: Int = 0
     var cacheExists: Bool = false
+    var hasQueryFailures = false
 
     var count: Int { items.count }
+    var isVerified: Bool { lastCheck != nil && !hasQueryFailures }
+
+    var emptyStateTitle: Localized {
+        if hasQueryFailures { return UIStrings.updateQueryFailed }
+        return isVerified ? UIStrings.everythingUpToDate : UIStrings.neverChecked
+    }
+
+    var emptyStateDetail: Localized? {
+        if isVerified { return UIStrings.nothingPending }
+        if hasQueryFailures && lastCheck != nil { return UIStrings.updateCacheUsed }
+        return nil
+    }
 
     /// Paired with `count` so the call sites can say which question they are
     /// asking. Everything that reads a snapshot wants one of the two.
@@ -139,9 +152,16 @@ struct UpdateSnapshot: Sendable {
         snapshot.installedCount =
             lineCount("brew_casks") + lineCount("brew_formulae") + lineCount("mas_list")
 
-        snapshot.lastCheck = ["brew_outdated", "mas_outdated", "manual_updates", "app_updates", "other_outdated"]
-            .compactMap { modificationDate(of: $0) }
-            .max()
+        let updateCaches = ["brew_outdated", "mas_outdated", "manual_updates", "app_updates", "other_outdated"]
+        snapshot.lastCheck = updateCaches.compactMap { key in
+            let failure = contents(of: "\(key)_query_failed").first
+            if let failure {
+                snapshot.hasQueryFailures = true
+                guard let timestamp = TimeInterval(failure), timestamp > 0 else { return nil }
+                return Date(timeIntervalSince1970: timestamp)
+            }
+            return modificationDate(of: key)
+        }.max()
 
         return snapshot
     }
@@ -215,7 +235,7 @@ struct UpdateSnapshot: Sendable {
             if isCask, ignored.contains(type: "cask", id: token) { return nil }
 
             return UpdateItem(
-                id: "brew:\(token)",
+                id: "\(isCask ? "cask" : "brew"):\(token)",
                 source: isCask ? .cask : .formula,
                 name: token,
                 currentVersion: fields[2],

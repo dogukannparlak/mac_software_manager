@@ -32,7 +32,7 @@ final class DebugFixturesTests: XCTestCase {
         let item = UpdateSnapshot.homebrewItems(lines: lines(raw), ignoring: IgnoreList()).first
 
         XCTAssertNotNil(item)
-        XCTAssertTrue(item?.id.hasPrefix("brew:") == true)
+        XCTAssertTrue(item?.id.hasPrefix("cask:") == true)
         XCTAssertFalse(item?.currentVersion.isEmpty ?? true)
         XCTAssertFalse(item?.newVersion.isEmpty ?? true)
         XCTAssertNotEqual(item?.currentVersion, item?.newVersion)

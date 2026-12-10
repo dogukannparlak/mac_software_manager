@@ -70,6 +70,12 @@ struct MenuBarView: View {
                 Text(lastCheckText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                if totalPending > 0 && toolkit.snapshot.hasQueryFailures {
+                    Text(UIStrings.updateQueryFailed[loc.language])
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer(minLength: 0)
@@ -84,16 +90,20 @@ struct MenuBarView: View {
     }
 
     private var headerSymbol: String {
-        totalPending > 0 ? "arrow.down.circle.fill" : "checkmark.circle.fill"
+        if totalPending > 0 { return "arrow.down.circle.fill" }
+        if toolkit.isRefreshing { return "arrow.clockwise" }
+        if toolkit.snapshot.hasQueryFailures { return "exclamationmark.circle" }
+        return toolkit.snapshot.isVerified ? "checkmark.circle.fill" : "questionmark.circle"
     }
 
     private var headerTint: Color {
-        totalPending > 0 ? .orange : .green
+        if totalPending > 0 || toolkit.snapshot.hasQueryFailures { return .orange }
+        return !toolkit.isRefreshing && toolkit.snapshot.isVerified ? .green : .secondary
     }
 
     private var headerTitle: String {
         if totalPending == 0 {
-            return UIStrings.everythingUpToDate[loc.language]
+            return (toolkit.isRefreshing ? UIStrings.checkingForUpdates : toolkit.snapshot.emptyStateTitle)[loc.language]
         }
         return String(
             format: UIStrings.updatesWaitingFormat[loc.language],
@@ -132,9 +142,10 @@ struct MenuBarView: View {
 
     private var emptyState: some View {
         HStack(spacing: 8) {
-            Image(systemName: "checkmark.seal.fill")
-                .foregroundStyle(.green)
-            Text(UIStrings.nothingPending[loc.language])
+            Image(systemName: headerSymbol)
+                .foregroundStyle(headerTint)
+            let detail = toolkit.snapshot.emptyStateDetail ?? toolkit.snapshot.emptyStateTitle
+            Text((toolkit.isRefreshing ? UIStrings.checkingForUpdates : detail)[loc.language])
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

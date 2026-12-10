@@ -255,15 +255,27 @@ run_mode_single() {
         # casks and everything after the upgrade still overlap.
         acquire_lock "brew-upgrade" "${BREW_UPGRADE_LOCK_WAIT:-900}" || true
         [[ "$type" == "cask" ]] && cask_download_watch_start "$id" "$name"
-        brew_upgrade_retrying "$id" || update_rc=$?
+        brew_upgrade_retrying "$id" "$type" || update_rc=$?
         [[ "$type" == "cask" ]] && cask_download_watch_stop
         release_lock "brew-upgrade"
         (( update_rc == 0 )) || update_reason="command-failed"
         # Exit code alone is not proof: verify the package left the outdated list
-        if (( update_rc == 0 )) && brew_is_outdated "$id"; then
-            echo "⚠️ $id is still reported as outdated after the upgrade." >&2
-            update_rc=1
-            update_reason="still-outdated"
+        if (( update_rc == 0 )); then
+            integer verification_rc=0
+            brew_is_outdated "$id" "$type" || verification_rc=$?
+            case "$verification_rc" in
+                0)
+                    echo "⚠️ $id is still reported as outdated after the upgrade." >&2
+                    update_rc=1
+                    update_reason="still-outdated"
+                    ;;
+                1) ;;
+                *)
+                    echo "⚠️ Homebrew could not verify whether $id was upgraded." >&2
+                    update_rc=1
+                    update_reason="post-check-failed"
+                    ;;
+            esac
         fi
         ;;
     "mas")
@@ -306,10 +318,15 @@ run_mode_single() {
             echo "⏱️ Timed out after ${MAS_UPGRADE_TIMEOUT}s: updating $name was killed mid-download." >&2
             update_reason="timeout"
         fi
-        if (( update_rc == 0 )) && mas_is_outdated "$id"; then
-            echo "⚠️ $name is still reported as outdated after the upgrade." >&2
-            update_rc=1
-            update_reason="still-outdated"
+        if (( update_rc == 0 )); then
+            local verify_rc=0
+            mas_is_outdated "$id" || verify_rc=$?
+            case "$verify_rc" in
+                0) update_rc=1; update_reason="still-outdated"
+                   echo "⚠️ $name is still reported as outdated after the upgrade." >&2 ;;
+                2) update_rc=1; update_reason="post-check-failed"
+                   echo "⚠️ Could not verify the App Store update for $name." >&2 ;;
+            esac
         fi
         ;;
     esac
@@ -512,25 +529,37 @@ run_mode_system() {
 	# Analyze pending updates to create a snapshot before upgrading
 	progress_write "running" "analyze" "" "" ""
 	echo "🔍 Analyzing pending updates..."
+    if ! acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+        echo "A cache refresh is already running. Try again." >&2
+        exit 1
+    fi
 
 	# The cached list is only reused when it is younger than its own TTL AND
 	# was built after the latest metadata pull - a pull that just happened
-	# above makes it stale by definition. The '|| true's keep 'set -e' from
-	# ending the run on a failed query: an empty list just means nothing to do.
+	# above makes it stale by definition. A failed query skips that source
+	# and is reported separately from an empty, successful result.
 	typeset brew_outdated_list=""
-	if cache_fresh "brew_outdated" "$CACHE_TTL_UPDATES" \
-		&& (( $(cache_mtime "brew_outdated") >= $(cache_mtime "brew_metadata") )); then
-		brew_outdated_list="$(cache_get "brew_outdated")" || true
-	else
-		brew_outdated_list="$(brew_outdated_normalized)" || true
-	fi
+    integer precheck_failures=0
+    if [[ ! -f "$CACHE_DIR/brew_outdated_query_failed" ]] &&
+        cache_fresh "brew_outdated" "$CACHE_TTL_UPDATES" &&
+        (( $(cache_mtime "brew_outdated") >= $(cache_mtime "brew_metadata") )) &&
+        brew_outdated_list="$(cache_get "brew_outdated")"; then
+        :
+    elif brew_outdated_list="$(brew_outdated_normalized)"; then
+        cache_put "brew_outdated" "$brew_outdated_list" || true
+    else
+        echo "⚠️ Could not check Homebrew updates. Skipping Homebrew." >&2
+        cache_record_query_failure "brew_outdated" || true
+        brew_outdated_list=""
+        (( ++precheck_failures ))
+    fi
 	typeset -a update_log_buffer
 	integer count_brew_pending=0
     integer count_mas_pending=0
 	timestamp=$(date +%s)
 
 	# Structured 'brew outdated --json=v2' data: src|token|old|new|pinned
-    typeset -a brew_targets
+    typeset -a brew_formula_targets brew_cask_targets
     typeset -a outdated_fields
 	for line in "${(@f)brew_outdated_list}"; do
 		[[ -n "$line" ]] || continue
@@ -554,7 +583,11 @@ run_mode_system() {
 			 continue
 		fi
 
-		brew_targets+=("$name")
+		case "$src" in
+			brew|formula) src=brew; brew_formula_targets+=("$name") ;;
+			cask) brew_cask_targets+=("$name") ;;
+			*) continue ;;
+		esac
 		# 6th field mirrors the token so the post-upgrade check can key on it
 		update_log_buffer+=("$timestamp|$src|$name|$old_ver|$new_ver|$name")
 		((++count_brew_pending))
@@ -564,11 +597,18 @@ run_mode_system() {
 	if [[ "$MAS_ENABLED" == "1" ]] && command -v mas &> /dev/null; then
 		# Same reuse rule as brew_outdated above (no metadata pull to compare
 		# against here). stderr goes to /dev/null to suppress mas warnings.
-		if cache_fresh "mas_outdated" "$CACHE_TTL_UPDATES"; then
-			raw_mas_outdated="$(cache_get "mas_outdated")" || true
-		else
-			raw_mas_outdated=$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas outdated 2>/dev/null || true)
-		fi
+        if [[ ! -f "$CACHE_DIR/mas_outdated_query_failed" ]] &&
+            cache_fresh "mas_outdated" "$CACHE_TTL_UPDATES" &&
+            raw_mas_outdated="$(cache_get "mas_outdated")"; then
+            :
+        elif raw_mas_outdated=$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas outdated 2>/dev/null); then
+            cache_put "mas_outdated" "$raw_mas_outdated" || true
+        else
+            echo "⚠️ Could not check App Store updates. Skipping the App Store." >&2
+            cache_record_query_failure "mas_outdated" || true
+            raw_mas_outdated=""
+            (( ++precheck_failures ))
+        fi
 		for line in "${(@f)raw_mas_outdated}"; do
 			# Ignore non-application lines. Valid lines MUST start with a number (App ID)
 			[[ ! "$line" =~ ^[[:space:]]*[0-9]+ ]] && continue
@@ -606,51 +646,52 @@ run_mode_system() {
 		done
 	fi
 
+    release_lock "cache"
+
 	# Execute updates
 	echo "🍺 Upgrading Homebrew Formulae and Casks ($count_brew_pending pending)..."
 
-    # Capture brew upgrade output to detect renamed casks
-    brew_upgrade_rc=0
-    if [[ ${#brew_targets[@]} -gt 0 ]]; then
-        # 'exit ${pipestatus[1]}' propagates brew's status instead of tee's,
-        # and '|| brew_upgrade_rc=$?' keeps 'set -e' from killing the run.
-        progress_write "running" "brew-upgrade" "" "0" "${#brew_targets[@]}"
-        upgrade_output=$(brew upgrade --greedy "${brew_targets[@]}" 2>&1 | progress_tap "brew-upgrade" "${#brew_targets[@]}"; exit ${pipestatus[1]}) || brew_upgrade_rc=$?
-        if (( brew_upgrade_rc != 0 )); then
-            echo "⚠️ 'brew upgrade' exited with status $brew_upgrade_rc. Verifying package by package..."
-        fi
+    # Leave cask renames to Homebrew. Its diagnostics identify which
+    # token to verify without uninstalling the existing application.
+    typeset -A renamed_casks
+    typeset cask_rename_pattern='Cask ([^[:space:]]+) was renamed to ([^[:space:]]+)'
+    integer formula_upgrade_rc=0 cask_upgrade_rc=0
+    typeset cask_upgrade_output=""
+    if (( count_brew_pending > 0 )); then
+        progress_write "running" "brew-upgrade" "" "0" "$count_brew_pending"
     else
         echo "✨ No Homebrew updates to install (ignored apps skipped)."
-        upgrade_output=""
     fi
 
-    # Check for renamed cask pattern and auto-migrate
-    if echo "$upgrade_output" | grep -q "was renamed to"; then
-        echo "🔄 Detected renamed cask(s), attempting auto-migration..."
-        echo "$upgrade_output" | grep "was renamed to" | while read -r line; do
-            old_cask=$(echo "$line" | sed -E "s/.*Cask ([^ ]+) was renamed to.*/\1/")
-            new_cask=$(echo "$line" | sed -E "s/.*was renamed to ([^.]+).*/\1/")
-            if [[ -n "$old_cask" && -n "$new_cask" ]]; then
-                echo "  Migrating: $old_cask → $new_cask"
-                if ! uninstall_err=$(brew uninstall --cask "$old_cask" 2>&1); then
-                    echo "⚠️ Could not uninstall $old_cask before migrating: $uninstall_err"
-                fi
-                if ! install_err=$(brew install --cask "$new_cask" 2>&1); then
-                    echo "❌ Migration failed: $old_cask → $new_cask. Will retry on next run."
-                    echo "   $install_err"
-                fi
-            fi
-        done
-        # Re-run upgrade to catch anything else. Same '2>&1 | progress_tap'
-        # capture as the first attempt above - without it, Homebrew's own
-        # stderr (its "==>" status lines) leaks straight into this process's
-        # real stderr, and if anything later in the run fails, that leaked
-        # noise - not the actual error - is what Swift shows in the failure
-        # banner.
-        echo "📦 Re-running upgrade after migration..."
-        if [[ ${#brew_targets[@]} -gt 0 ]]; then
-             brew upgrade --greedy "${brew_targets[@]}" 2>&1 | progress_tap "brew-upgrade" "${#brew_targets[@]}" || true
+    # A token can name both package types. Give each batch its own explicit
+    # kind, and preserve Homebrew's status through the progress filter.
+    if (( ${#brew_formula_targets[@]} > 0 )); then
+        (
+            brew upgrade --formula -- "${brew_formula_targets[@]}" 2>&1 | progress_tap "brew-upgrade" "$count_brew_pending"
+            exit ${pipestatus[1]}
+        ) >/dev/null || formula_upgrade_rc=$?
+        if (( formula_upgrade_rc != 0 )); then
+            echo "⚠️ 'brew upgrade --formula' exited with status $formula_upgrade_rc. Verifying package by package..."
         fi
+    fi
+    if (( ${#brew_cask_targets[@]} > 0 )); then
+        cask_upgrade_output=$(
+            brew upgrade --cask --greedy -- "${brew_cask_targets[@]}" 2>&1 |
+                progress_tap "brew-upgrade" "$count_brew_pending" "${#brew_formula_targets[@]}"
+            exit ${pipestatus[1]}
+        ) || cask_upgrade_rc=$?
+        if (( cask_upgrade_rc != 0 )); then
+            echo "⚠️ 'brew upgrade --cask' exited with status $cask_upgrade_rc. Verifying package by package..."
+        fi
+    fi
+
+    for line in "${(@f)cask_upgrade_output}"; do
+        if [[ "$line" =~ $cask_rename_pattern ]]; then
+            renamed_casks[$match[1]]="${match[2]%.}"
+        fi
+    done
+    if [[ "$cask_upgrade_output" == *"already an App at"* ]]; then
+        echo "⚠️ An app already exists at the destination Homebrew reported. Review the existing app before retrying."
     fi
 
 	if [[ "$CLEANUP_ENABLED" == "1" ]]; then
@@ -714,20 +755,27 @@ run_mode_system() {
 	progress_write "running" "verify" "" "" ""
 	typeset post_brew_outdated="" post_mas_outdated=""
 	integer brew_verified=0 mas_verified=0
-	if post_brew_outdated="$(brew_outdated_normalized)"; then
-		brew_verified=1
-		cache_put "brew_outdated" "$post_brew_outdated" || true
-	else
-		post_brew_outdated=""
-	fi
-	if (( count_mas_pending > 0 )) && [[ "$MAS_ENABLED" == "1" ]] && command -v mas &> /dev/null; then
-		if post_mas_outdated="$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas outdated 2>/dev/null)"; then
-			mas_verified=1
-			cache_put "mas_outdated" "$post_mas_outdated" || true
-		else
-			post_mas_outdated=""
-		fi
-	fi
+    if acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+        if (( count_brew_pending > 0 )); then
+            if post_brew_outdated="$(brew_outdated_normalized)"; then
+                brew_verified=1
+                cache_put "brew_outdated" "$post_brew_outdated" || true
+            else
+                cache_record_query_failure "brew_outdated" || true
+                post_brew_outdated=""
+            fi
+        fi
+        if (( count_mas_pending > 0 )) && [[ "$MAS_ENABLED" == "1" ]] && command -v mas &> /dev/null; then
+            if post_mas_outdated="$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas outdated 2>/dev/null)"; then
+                mas_verified=1
+                cache_put "mas_outdated" "$post_mas_outdated" || true
+            else
+                cache_record_query_failure "mas_outdated" || true
+                post_mas_outdated=""
+            fi
+        fi
+        release_lock "cache"
+    fi
 
 	# Verify the outcome before writing history.
 	# Anything still on the outdated list did NOT update, whatever brew/mas returned.
@@ -738,7 +786,7 @@ run_mode_system() {
 		# NOTE: the map key must be built in a variable first. An unquoted
 		# '|' inside an assignment subscript is parsed as a pipe by zsh.
 		typeset -A still_outdated
-		typeset map_key="" verify_line="" verify_trimmed=""
+		typeset map_key="" verify_line="" verify_trimmed="" renamed_to="" renamed_key=""
 		typeset -a verify_fields
 		for verify_line in "${(@f)post_brew_outdated}"; do
 			[[ -n "$verify_line" ]] || continue
@@ -764,13 +812,19 @@ run_mode_system() {
 			entry_status="ok"
 			entry_reason=""
 			map_key="$entry_src|$entry_id"
+			renamed_to=""
+			[[ "$entry_src" == "cask" ]] && renamed_to="${renamed_casks[$entry_id]}"
+			renamed_key="cask|$renamed_to"
 
-			if { [[ "$entry_src" == "mas" ]] && (( ! mas_verified )); } ||
+			if [[ -n "$renamed_to" ]] && (( cask_upgrade_rc != 0 )); then
+				entry_reason="cask-rename-failed"
+				echo "   ❌ Homebrew did not confirm the rename from $entry_name to $renamed_to. Review the Homebrew error before retrying."
+			elif { [[ "$entry_src" == "mas" ]] && (( ! mas_verified )); } ||
 			   { [[ "$entry_src" != "mas" ]] && (( ! brew_verified )); }; then
 				entry_reason="post-check-failed"
 				((++count_unverified))
 				echo "   ⚠️ Could not verify whether $entry_name updated."
-			elif [[ -n "${still_outdated[$map_key]}" ]]; then
+			elif [[ -n "${still_outdated[$map_key]}" || ( -n "$renamed_to" && -n "${still_outdated[$renamed_key]}" ) ]]; then
 				entry_reason="still-outdated"
 				echo "   ❌ $entry_name is still outdated - recording as failed."
 			fi
@@ -799,11 +853,16 @@ run_mode_system() {
     collect_cache_after_bulk_run "$(( count_brew_pending > 0 ))" "$(( count_mas_pending > 0 ))"
 
     # A clean completion requires a verified result for every attempted item.
-    progress_write_completion "$count_failed" "$(( count_brew_pending + count_mas_pending ))"
+    progress_write_completion "$(( count_failed + precheck_failures ))" \
+        "$(( count_brew_pending + count_mas_pending + precheck_failures ))"
 
     echo "---------------------------"
     integer count_updated=$(( count_brew_pending + count_mas_pending - count_failed ))
-    if (( count_unverified > 0 )); then
+    if (( precheck_failures > 0 )); then
+        summary="Could not check updates for $precheck_failures source(s). Updated: $count_updated. Failed or unverified: $count_failed."
+        echo "⚠️ $summary"
+        notify "$summary" "Update Finished With Errors"
+    elif (( count_unverified > 0 )); then
         summary="Could not verify $count_unverified update(s). $(( count_failed - count_unverified )) item(s) are still outdated."
         echo "⚠️ $summary"
         notify "$summary See History in the menu for details." "Update Finished With Errors"

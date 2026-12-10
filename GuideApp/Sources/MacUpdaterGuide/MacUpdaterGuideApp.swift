@@ -10,14 +10,16 @@ struct MacUpdaterGuideApp: App {
     @State private var toolkit: ToolkitController
     @State private var iconCache = AppIconCache()
     @State private var navigation = NavigationStore()
-    @State private var inventory = InventoryStore()
+    @State private var inventory: InventoryStore
     @State private var onboarding = OnboardingStore()
     @State private var appUpdater: AppUpdater
 
     init() {
         let preferences = AppPreferences()
         _preferences = State(initialValue: preferences)
-        let toolkit = ToolkitController(preferences: preferences)
+        let inventory = InventoryStore()
+        _inventory = State(initialValue: inventory)
+        let toolkit = ToolkitController(preferences: preferences, inventoryStore: inventory)
         _toolkit = State(initialValue: toolkit)
         _appUpdater = State(initialValue: AppUpdater(toolkit: toolkit))
     }
@@ -98,7 +100,9 @@ struct MacUpdaterGuideApp: App {
         } label: {
             MenuBarLabel(
                 pending: toolkit.snapshot.count + inventory.otherPackages.filter(\.isOutdated).count,
-                isRefreshing: toolkit.isRefreshing
+                isRefreshing: toolkit.isRefreshing,
+                hasChecked: toolkit.snapshot.lastCheck != nil,
+                hasQueryFailures: toolkit.snapshot.hasQueryFailures
             )
         }
         .menuBarExtraStyle(.window)
@@ -120,6 +124,8 @@ struct MacUpdaterGuideApp: App {
 private struct MenuBarLabel: View {
     let pending: Int
     let isRefreshing: Bool
+    let hasChecked: Bool
+    let hasQueryFailures: Bool
 
     var body: some View {
         HStack(spacing: 3) {
@@ -134,6 +140,8 @@ private struct MenuBarLabel: View {
     /// README documents and what people recognise.
     private var symbol: String {
         if isRefreshing { return "arrow.triangle.2.circlepath" }
+        if hasQueryFailures { return "exclamationmark.circle" }
+        if !hasChecked { return "questionmark.circle" }
         return pending > 0 ? "arrow.triangle.2.circlepath.circle" : "checkmark.circle"
     }
 }

@@ -9,6 +9,9 @@ enum UIStrings {
     static let updatesWaitingFormat = Localized("%d updates waiting", "%d güncelleme bekliyor")
     static let nothingPending = Localized("Nothing pending right now.", "Şu an bekleyen bir şey yok.")
     static let neverChecked = Localized("Not checked yet", "Henüz kontrol edilmedi")
+    static let checkingForUpdates = Localized("Checking for updates…", "Güncellemeler denetleniyor…")
+    static let updateQueryFailed = Localized("Some updates could not be checked", "Bazı güncellemeler denetlenemedi")
+    static let updateCacheUsed = Localized("Showing results from the last successful check.", "Son başarılı denetimin sonuçları gösteriliyor.")
     static let lastCheckedFormat = Localized("Last checked %@", "Son kontrol %@")
 
     static let toolkitNotFound = Localized("Toolkit not found", "Araç bulunamadı")
