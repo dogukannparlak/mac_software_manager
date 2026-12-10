@@ -68,3 +68,20 @@ load "test_helper"
     [ "$status" -eq 0 ]
     [ "$output" = "300" ]
 }
+
+@test "history trim and a concurrent append preserve both new records" {
+    run run_zsh_snippet '
+        unsetopt BG_NICE
+        seq 1 500 > "$HISTORY_FILE"
+        tail() { sleep 0.4; command tail "$@"; }
+        append_history_log first &
+        first_pid=$!
+        sleep 0.1
+        append_history_log second &
+        second_pid=$!
+        wait "$first_pid" && wait "$second_pid" || exit 1
+        command tail -n 2 "$HISTORY_FILE"
+    '
+    [ "$status" -eq 0 ]
+    [ "$output" = $'first\nsecond' ]
+}

@@ -854,8 +854,7 @@ migration_report() {
     if [[ "$mode" != "dry" ]]; then
         timestamp=$(date +%s)
         # Format: timestamp|source|name|old_ver|new_ver|id|status|reason
-        if echo "$timestamp|migrate|$app_name|${old_ver:-?}|${new_ver:-?}|$token|$state|$reason" >> "$HISTORY_FILE"; then
-            trim_history_log
+        if append_history_log "$timestamp|migrate|$app_name|${old_ver:-?}|${new_ver:-?}|$token|$state|$reason"; then
             echo "📝 Added to history log ($state)."
         fi
     fi

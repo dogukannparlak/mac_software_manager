@@ -53,6 +53,23 @@ load "test_helper"
     [ "$output" = "rc=124 expected=124" ]
 }
 
+@test "run_with_timeout sends KILL when the command ignores TERM" {
+    cat > "$TEST_HOME/ignore-term" <<'SCRIPT'
+#!/bin/sh
+trap '' TERM
+exec sleep 6
+SCRIPT
+    run run_zsh_snippet '
+        unsetopt BG_NICE
+        start=$SECONDS
+        run_with_timeout 1 /bin/sh "$HOME/ignore-term"
+        rc=$?
+        echo "rc=$rc elapsed_ok=$([[ $((SECONDS - start)) -le 5 ]] && echo yes || echo no)"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "rc=124 elapsed_ok=yes" "$output"
+}
+
 @test "run_with_timeout keeps a real command failure distinguishable from a timeout" {
     run run_zsh_snippet 'run_with_timeout 5 zsh -c "exit 1"; echo "rc=$?"'
     [ "$status" -eq 0 ]

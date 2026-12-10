@@ -175,8 +175,7 @@ run_mode_install() {
     # Record the outcome the same way Homebrew and App Store updates are
     timestamp=$(date +%s)
     # Same eight fields as every other writer (CACHE_FORMAT.md); reason is empty on ok
-    echo "$timestamp|$app_method|$target_app|$app_local|$app_remote|$target_app|ok|" >> "$HISTORY_FILE"
-    trim_history_log
+    append_history_log "$timestamp|$app_method|$target_app|$app_local|$app_remote|$target_app|ok|"
 
     echo "✅ $target_app updated to $app_remote."
 
@@ -325,8 +324,7 @@ run_mode_single() {
     (( update_rc == 0 )) || entry_status="fail"
 
     # Format: timestamp|source|name|old_ver|new_ver|id|status|reason
-    if echo "$timestamp|$type|$name|$old_ver|$new_ver|$id|$entry_status|$update_reason" >> "$HISTORY_FILE"; then
-        trim_history_log
+    if append_history_log "$timestamp|$type|$name|$old_ver|$new_ver|$id|$entry_status|$update_reason"; then
         echo "📝 Added to history log ($entry_status)."
     fi
 
@@ -408,8 +406,7 @@ run_mode_tool() {
     # The identifier is the go module path where there is one.
     local identifier="$name"
     [[ "$source" == "go" && -n "$location" ]] && identifier="$location"
-    if echo "$EPOCHSECONDS|$source|$name|${old_ver:-?}|${new_ver:-?}|$identifier|$entry_status|$reason" >> "$HISTORY_FILE"; then
-        trim_history_log
+    if append_history_log "$EPOCHSECONDS|$source|$name|${old_ver:-?}|${new_ver:-?}|$identifier|$entry_status|$reason"; then
         echo "📝 Added to history log ($entry_status)."
     fi
 
@@ -789,10 +786,8 @@ run_mode_system() {
 
 		mkdir -p "$(dirname "$HISTORY_FILE")"
 
-        # Use 'printf' instead of 'print' to avoid "bad output format" errors
-		if printf "%s\n" "${verified_log[@]}" >> "$HISTORY_FILE"; then
+		if append_history_log "${verified_log[@]}"; then
 		    echo "📝 Logged ${#verified_log[@]} updates ($((${#verified_log[@]} - count_failed)) ok, $count_failed failed)."
-			trim_history_log
         else
             echo "❌ Failed to write to history file."
         fi

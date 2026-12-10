@@ -70,7 +70,8 @@ notify() {
 # built-in timeout at all: if that backend hangs, the whole update run hangs
 # with it. macOS ships neither GNU coreutils' 'timeout' nor 'gtimeout' by
 # default, so this rolls a minimal, dependency-free equivalent from zsh job
-# control: a background watcher sends SIGTERM if the command outruns the limit.
+# control: a background watcher sends SIGTERM at the limit and SIGKILL after
+# a short grace period if the command is still running.
 #
 # 'mas' needs two very different limits, and conflating them is a bug: a query
 # ('mas outdated') only fetches metadata and has no business taking more than
@@ -100,11 +101,10 @@ run_with_timeout() {
         return $?
     fi
 
-    # The watcher is a separate process, so it reports back through a marker
-    # file, created only once the SIGTERM has actually been delivered.
+    # The watcher records a deadline before signaling the command, which
+    # may exit before the watcher is scheduled again.
     local marker
-    marker="$(mktemp "${TMPDIR:-/tmp}/msu_timeout.XXXXXX")" || marker=""
-    [[ -n "$marker" ]] && rm -f "$marker"
+    marker="$(mktemp "${TMPDIR:-/tmp}/msu_timeout.XXXXXX")" || return 1
 
     "$@" &
     local pid=$!
@@ -114,23 +114,30 @@ run_with_timeout() {
     # entry is filled - waited out the whole limit every time: the orphaned
     # sleep still held the captured stdout open after the command had long
     # finished, so a two-second query took thirty.
-    ( sleep "$secs" &
+    ( unsetopt BG_NICE
+      sleep "$secs" &
       local sleeper=$!
       trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
       wait "$sleeper"
-      kill -TERM "$pid" 2>/dev/null && [[ -n "$marker" ]] && : > "$marker" ) >/dev/null 2>&1 &
+      kill -0 "$pid" 2>/dev/null || exit 0
+      printf '%s\n' expired > "$marker"
+      kill -TERM "$pid" 2>/dev/null || exit 0
+      sleep 2 &
+      sleeper=$!
+      wait "$sleeper"
+      kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 &
     local watcher=$!
     local rc=0
     wait "$pid" 2>/dev/null || rc=$?
-    kill -TERM "$watcher" 2>/dev/null
-    wait "$watcher" 2>/dev/null
+    kill -TERM "$watcher" 2>/dev/null || true
+    wait "$watcher" 2>/dev/null || true
 
     local timed_out=0
     # rc == 0 means the command beat the deadline by a hair and the watcher's
     # signal landed on an already-finished process: that is a success, not a
     # timeout. Any other status after a delivered SIGTERM is the timeout.
-    [[ -n "$marker" && -e "$marker" ]] && (( rc != 0 )) && timed_out=1
-    [[ -n "$marker" ]] && rm -f "$marker"
+    [[ -s "$marker" ]] && (( rc != 0 )) && timed_out=1
+    rm -f "$marker"
 
     (( timed_out )) && return $TIMEOUT_EXIT_STATUS
     return $rc
