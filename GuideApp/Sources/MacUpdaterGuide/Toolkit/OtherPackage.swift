@@ -77,7 +77,8 @@ struct OtherPackage: Identifiable, Hashable, Sendable {
     let version: String
     /// What the source needs to act on the package: the module path for go,
     /// the bundle for an app's shim, the resolved file for a standalone tool,
-    /// the install location for a .pkg. Nil when the engine wrote none.
+    /// the install location for a .pkg, or the source of a Cargo crate.
+    /// Nil when the engine wrote none.
     let location: String?
     /// Set only when the source reported a newer version.
     let latestVersion: String?
@@ -94,7 +95,8 @@ struct OtherPackage: Identifiable, Hashable, Sendable {
     /// Whether the engine has an update command for this package: every
     /// package-manager install, plus the self-updating standalone tools.
     var isUpdatable: Bool {
-        source.isUpdatable || (source == .local && Self.selfUpdatingTools.contains(name))
+        if source == .cargo { return location == "crates.io" }
+        return source.isUpdatable || (source == .local && Self.selfUpdatingTools.contains(name))
     }
 
     /// Parses the two cache entries. Lines from a source this build does not
@@ -128,7 +130,7 @@ struct OtherPackage: Identifiable, Hashable, Sendable {
                 name: fields[1],
                 version: fields[2],
                 location: location,
-                latestVersion: latest[key]
+                latestVersion: source == .cargo && location != "crates.io" ? nil : latest[key]
             )
         }
     }

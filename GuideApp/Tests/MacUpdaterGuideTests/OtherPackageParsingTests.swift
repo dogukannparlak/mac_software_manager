@@ -72,4 +72,13 @@ final class OtherPackageParsingTests: XCTestCase {
         XCTAssertFalse(PackageSource.local.isUpdatable)
         XCTAssertFalse(PackageSource.app.isUpdatable)
     }
+
+    func testOnlyCargoPackagesWithKnownCratesIOOriginCanBeUpdated() {
+        let packages = OtherPackage.parse(
+            packages: ["cargo|registry|1.0|crates.io", "cargo|fork|1.0|source:https://example.com/fork", "cargo|old|1.0|"],
+            outdated: ["cargo|registry|1.0|2.0", "cargo|fork|1.0|2.0", "cargo|old|1.0|2.0"]
+        )
+        XCTAssertEqual(packages.map(\.isUpdatable), [true, false, false])
+        XCTAssertEqual(packages.map(\.isOutdated), [true, false, false])
+    }
 }

@@ -42,8 +42,8 @@ exit 1'
     [ "${lines[0]}" = "pipx|black|24.4.2|" ]
     [ "${lines[1]}" = "pipx|httpie|3.2.2|" ]
     [ "${lines[2]}" = "uv|ruff|0.6.0|" ]
-    [ "${lines[3]}" = "cargo|ripgrep|14.1.0|" ]
-    [ "${lines[4]}" = "cargo|foo|0.1.0|" ]
+    [ "${lines[3]}" = "cargo|ripgrep|14.1.0|crates.io" ]
+    [ "${lines[4]}" = "cargo|foo|0.1.0|source:https://github.com/x/foo" ]
 }
 
 @test "standalone tools: version from the path, app shims attributed to the app" {
@@ -185,17 +185,35 @@ stub_registry() {
     stub_registry 25.1.0
     local cache="$TEST_HOME/Library/Application Support/MacSoftwareUpdater/cache"
     mkdir -p "$cache"
-    printf 'pipx|black|24.4.2|\nuv|ruff|0.6.0|\ncargo|ripgrep|14.1.0|\nlocal|claude|2.0.14|/x/claude\nlocal|hf||/x/hf\npkg|com.x|1.0|/\n' > "$cache/other_packages"
+    printf '%s\n' 'pipx|black|24.4.2|' 'uv|ruff|0.6.0|' 'cargo|ripgrep|14.1.0|crates.io' \
+        'cargo|git-crate|0.1.0|source:https://example.com/crate' 'cargo|old-cache|1.0|' \
+        'local|claude|2.0.14|/x/claude' 'local|hf||/x/hf' 'pkg|com.x|1.0|/' > "$cache/other_packages"
 
     run_with_stubs 'OTHER_SOURCES_LIST=pipx,uv,cargo,local; collect_other_outdated'
     [ "$status" -eq 0 ]
     assert_contains "pipx|black|24.4.2|25.1.0" "$output"
     assert_contains "uv|ruff|0.6.0|25.1.0" "$output"
     assert_contains "cargo|ripgrep|14.1.0|25.1.0" "$output"
+    refute_contains "|git-crate|" "$output"
+    refute_contains "|old-cache|" "$output"
     assert_contains "local|claude|2.0.14|25.1.0" "$output"
     # No updater known for it, and .pkg receipts are never checked.
     refute_contains "|hf|" "$output"
     refute_contains "pkg|" "$output"
+}
+
+@test "cargo updates require a live crates.io origin and an explicit registry" {
+    stub cargo 'if [ "$2" = "--list" ]; then printf "rg v1.0.0:\n    rg\nfoo v1.0.0 (https://example.com/fork):\n    foo\n"; else printf "%s\n" "$*"; fi'
+    run_with_stubs '
+        run_other_package_update cargo rg crates.io
+        run_other_package_update cargo foo crates.io && return 1
+        run_other_package_update cargo rg "" && return 1
+        return 0
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "install --registry crates-io -- rg" "$output"
+    assert_contains "foo is installed from a different Cargo source." "$output"
+    assert_contains "Could not verify a crates.io installation for rg." "$output"
 }
 
 @test "a tool already ahead of its registry is not reported as outdated" {

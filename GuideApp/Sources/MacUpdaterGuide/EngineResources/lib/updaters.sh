@@ -421,7 +421,7 @@ collect_manual_updates() {
 # may be empty. location is what a source needs to be acted on: the module
 # path for go (what 'go install' takes), the bundle for an app's command line
 # shim, the resolved file for a standalone tool, the install location for a
-# .pkg receipt.
+# .pkg receipt, or the original source for a Cargo crate.
 #
 # Nothing here ever executes the tools it finds - only the package managers'
 # own listing commands and 'go version -m', which reads build info from the
@@ -500,16 +500,19 @@ collect_uv_tools() {
 
 collect_cargo_packages() {
     command -v cargo &> /dev/null || return 0
-    local out line ver
-    out=$(run_with_timeout "$OTHER_QUERY_TIMEOUT" cargo install --list 2>/dev/null) || return 0
+    local out line origin
+    local header='^([[:alnum:]_-]+) v([^[:space:]:]+)( \((.*)\))?:$'
+    out=$(run_with_timeout "$OTHER_QUERY_TIMEOUT" cargo install --list 2>/dev/null) || return 1
     for line in "${(@f)out}"; do
-        # "ripgrep v14.1.0:" (or "foo v0.1.0 (https://…):"); binaries follow
-        # indented.
-        [[ "$line" == [A-Za-z0-9]* ]] || continue
-        local -a f=(${=line})
-        (( ${#f} >= 2 )) || continue
-        ver="${f[2]%:}"
-        print -r -- "cargo|${f[1]}|${ver#v}|"
+        # Cargo only omits the source on its crates.io headers. Binary names
+        # are indented and cannot match a header.
+        [[ "$line" =~ $header ]] || continue
+        if [[ -z "${match[3]}" ]]; then
+            origin="crates.io"
+        else
+            origin="source:${match[4]//|/%7C}"
+        fi
+        print -r -- "cargo|${match[1]}|${match[2]}|$origin"
     done
     return 0
 }
@@ -608,7 +611,9 @@ collect_other_packages() {
     other_source_enabled npm   && collect_npm_packages
     other_source_enabled pipx  && collect_pipx_packages
     other_source_enabled uv    && collect_uv_tools
-    other_source_enabled cargo && collect_cargo_packages
+    if other_source_enabled cargo; then
+        collect_cargo_packages || true
+    fi
     other_source_enabled go    && collect_go_binaries
     { other_source_enabled local || other_source_enabled app; } && collect_local_tools
     other_source_enabled pkg   && collect_pkg_receipts
@@ -698,7 +703,8 @@ collect_other_outdated() {
         local -a f=("${(@s:|:)line}")
         source="${f[1]}"; name="${f[2]}"; current="${f[3]#v}"
         case "$source" in
-            pipx|uv|cargo) ;;
+            pipx|uv) ;;
+            cargo) [[ "${f[4]}" == "crates.io" ]] || continue ;;
             local)
                 # Some self-updating tools have no registry lookup above.
                 case "$name" in
@@ -736,8 +742,29 @@ run_other_package_update() {
         npm)   npm install -g "${name}@latest" ;;
         pipx)  pipx upgrade "$name" ;;
         uv)    uv tool upgrade "$name" ;;
-        # Reinstalls only when crates.io has something newer.
-        cargo) cargo install "$name" ;;
+        cargo)
+            # Verify live metadata too: the cached install may have been
+            # replaced by a Git, local or alternate-registry build.
+            local installed row
+            if [[ "$location" != "crates.io" ]] || ! installed=$(collect_cargo_packages); then
+                echo "Could not verify a crates.io installation for $name." >&2
+                return 1
+            fi
+            local found=0
+            for row in "${(@f)installed}"; do
+                [[ "$row" == "cargo|$name|"* ]] || continue
+                if [[ "$row" != *"|crates.io" ]]; then
+                    echo "$name is installed from a different Cargo source." >&2
+                    return 1
+                fi
+                found=1
+            done
+            if (( ! found )); then
+                echo "$name is missing from the current Cargo installation list." >&2
+                return 1
+            fi
+            cargo install --registry crates-io -- "$name"
+            ;;
         go)    [[ -n "$location" ]] || return 1
                go install "${location}@latest" ;;
         local)
