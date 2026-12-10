@@ -20,6 +20,27 @@ import Foundation
 ///    re-read.
 struct ProgressWatch {
 
+    /// A bundled engine and its terminal launcher use a file unique to this
+    /// invocation. The legacy engine still uses the shared file.
+    struct Run {
+        let startedAt = Date()
+        let id = UUID()
+        let isIsolated: Bool
+
+        var environment: [String: String] {
+            isIsolated ? ["GUIDEAPP_PROGRESS_RUN_ID": id.uuidString] : [:]
+        }
+
+        var file: URL {
+            guard isIsolated else { return ToolkitPaths.cacheFile("progress") }
+            return ToolkitPaths.progressRunsDirectory.appending(path: id.uuidString)
+        }
+
+        func discard() {
+            if isIsolated { try? FileManager.default.removeItem(at: file) }
+        }
+    }
+
     /// What one poll means for the run as a whole.
     enum Step: Equatable {
         /// Startup phase: nothing of this run's is on disk yet. Keep polling,

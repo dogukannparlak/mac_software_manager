@@ -155,6 +155,12 @@ spawn_cache_refresh() {
 # stopped aging is a run that died. Readers use that to decide when to stop
 # believing an entry - never the content alone.
 PROGRESS_FILE="$CACHE_DIR/progress"
+PROGRESS_RUN_DIRECTORY=""
+if [[ "${GUIDEAPP_PROGRESS_RUN_ID:-}" =~ '^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$' ]]; then
+    PROGRESS_RUN_DIRECTORY="$CACHE_DIR/progress-runs"
+    mkdir -p "$PROGRESS_RUN_DIRECTORY" 2>/dev/null || true
+    PROGRESS_FILE="$PROGRESS_RUN_DIRECTORY/$GUIDEAPP_PROGRESS_RUN_ID"
+fi
 PROGRESS_FORMAT_VERSION="v1"
 
 # How often a live run re-stamps the progress file, in seconds. Keep this
@@ -163,6 +169,7 @@ PROGRESS_FORMAT_VERSION="v1"
 PROGRESS_HEARTBEAT_INTERVAL=${PROGRESS_HEARTBEAT_INTERVAL:-15}
 typeset -g PROGRESS_HEARTBEAT_PID=""
 typeset -g CASK_DOWNLOAD_WATCH_PID=""
+typeset -g PROGRESS_OWNS_FILE=""
 
 # Keeps the current "running" entry *fresh* for as long as this run is alive.
 #
@@ -236,6 +243,18 @@ progress_write() {
     # write instead of leaving whichever one of them wrote last stuck here
     # once it exits (nothing left polling it to ever clear it).
     [[ -n "$GUIDEAPP_NO_SHARED_PROGRESS" ]] && return 0
+
+    # Direct CLI invocations still publish to the legacy shared file. A
+    # second invocation may do its work, but cannot overwrite its owner's
+    # progress or finalize it on exit. App runs have their own file.
+    if [[ -z "$PROGRESS_OWNS_FILE" ]]; then
+        if [[ -n "$PROGRESS_RUN_DIRECTORY" ]] || acquire_lock "shared-progress"; then
+            PROGRESS_OWNS_FILE=yes
+        else
+            PROGRESS_OWNS_FILE=no
+        fi
+    fi
+    [[ "$PROGRESS_OWNS_FILE" == yes ]] || return 0
 
     local state="$1" phase="$2" item="${3:-}" index="${4:-}" total="${5:-}"
     # Real byte progress for one cask download (cask_download_watch_start,
@@ -367,7 +386,7 @@ progress_is_owned_by_live_run() {
 
     integer grace=$(( PROGRESS_HEARTBEAT_INTERVAL * 3 ))
     (( grace > 0 )) || grace=45
-    cache_fresh "progress" "$grace" || return 1
+    cache_fresh "${PROGRESS_FILE#$CACHE_DIR/}" "$grace" || return 1
 
     local recorded
     recorded=$(<"$PROGRESS_FILE") 2>/dev/null || return 1
@@ -431,6 +450,8 @@ progress_finalize() {
     # the heartbeat must not go on making its last entry look fresh.
     progress_heartbeat_stop
 
+    [[ "$PROGRESS_OWNS_FILE" == yes ]] || return 0
+
     [[ -f "$PROGRESS_FILE" ]] || return 0
     local recorded
     recorded=$(<"$PROGRESS_FILE") 2>/dev/null || return 0
@@ -458,7 +479,7 @@ progress_finalize() {
 # without upgrading packages one at a time (which would be much slower).
 progress_tap() {
     local phase="$1" total="${2:-}"
-    local line item index=0
+    local line item index="${3:-0}"
     while IFS= read -r line; do
         # Keep the terminal output exactly as it was
         print -r -- "$line" > /dev/tty 2>/dev/null || true

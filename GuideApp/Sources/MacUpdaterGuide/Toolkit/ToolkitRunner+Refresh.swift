@@ -80,32 +80,13 @@ extension ToolkitController {
     /// Terminal" switches to the old behaviour (`launch_update`, opens the
     /// configured terminal) for anyone who wants to watch or stop it there.
     ///
-    /// The two paths cannot share one code path: the terminal one launches a
-    /// short-lived command that just opens a window, so it is fine to await
-    /// its exit before watching for progress. The headless one *is* the
-    /// multi-minute update - awaiting its exit before starting the progress
-    /// watch would mean the watch starts after the run has already finished.
     func launchUpdate(scope: String = "all") {
         guard let script = scriptURL else { return report(.startRun, .toolkitMissing) }
 
         if preferences.runUpdatesInTerminal {
-            let startedAt = Date()
-            Task {
-                let outcome = await Self.run(script: script, arguments: ["launch_update", scope])
-                await MainActor.run {
-                    // Only watch a run that was actually launched: a launcher
-                    // that failed opened no terminal, so nothing is ever going
-                    // to write to the progress file and the watch would only
-                    // sit out its startup window overwriting the real error.
-                    guard outcome.succeeded else {
-                        return self.reportFailure(outcome, startedAt: startedAt)
-                    }
-                    self.startProgressWatch(startedAt: startedAt)
-                }
-            }
-        } else {
-            startProgressWatch()
-            startBulkProcess(script: script, arguments: ["run", scope])
+            launchTerminalRun(script: script, arguments: ["launch_update", scope])
+        } else if let run = startProgressWatch() {
+            startBulkProcess(script: script, arguments: ["run", scope], run: run)
         }
     }
 
@@ -123,19 +104,9 @@ extension ToolkitController {
         let liveOrDry = dryRun ? "dry" : "live"
 
         if preferences.runUpdatesInTerminal || forceTerminal {
-            if !dryRun, let trackingItem { beginTrackingSingleItem(trackingItem) }
-            let startedAt = Date()
-            Task {
-                let outcome = await Self.run(script: script, arguments: ["install_app", name, liveOrDry])
-                await MainActor.run {
-                    // See `launchUpdate`: nothing to watch if the launcher
-                    // itself failed.
-                    guard outcome.succeeded else {
-                        return self.reportFailure(outcome, startedAt: startedAt)
-                    }
-                    self.startProgressWatch(startedAt: startedAt)
-                }
-            }
+            launchTerminalRun(
+                script: script, arguments: ["install_app", name, liveOrDry], tracking: dryRun ? nil : trackingItem
+            )
         } else if dryRun {
             // Quick and read-only - always runs immediately, outside the
             // concurrency queue, with no row to attribute an outcome to.
@@ -168,19 +139,7 @@ extension ToolkitController {
         if preferences.runUpdatesInTerminal || forceTerminal {
             // One visible terminal window, watched directly - stays
             // single-flight rather than joining the concurrency queue below.
-            beginTrackingSingleItem(item)
-            let startedAt = Date()
-            Task {
-                let outcome = await Self.run(script: script, arguments: ["update_app"] + details)
-                await MainActor.run {
-                    // See `launchUpdate`: nothing to watch if the launcher
-                    // itself failed.
-                    guard outcome.succeeded else {
-                        return self.reportFailure(outcome, startedAt: startedAt)
-                    }
-                    self.startProgressWatch(startedAt: startedAt)
-                }
-            }
+            launchTerminalRun(script: script, arguments: ["update_app"] + details, tracking: item)
         } else {
             startOrQueue(item) { [weak self] in
                 self?.startSingleItemProcess(item, script: script, arguments: ["run", "single"] + details)
@@ -196,8 +155,8 @@ extension ToolkitController {
     /// would want to watch in a terminal.
     func checkHomebrewDatabase() {
         guard let script = scriptURL else { return report(.homebrewCheck, .toolkitMissing) }
-        startProgressWatch()
-        startBulkProcess(script: script, arguments: ["brew_update"])
+        guard let run = startProgressWatch() else { return }
+        startBulkProcess(script: script, arguments: ["brew_update"], run: run)
     }
 
     // MARK: - Periodic refresh

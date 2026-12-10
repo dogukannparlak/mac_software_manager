@@ -10,7 +10,12 @@ import Observation
 @MainActor
 final class ToolkitController {
 
-    var snapshot = UpdateSnapshot()
+    var snapshot = UpdateSnapshot() {
+        didSet {
+            if let inventoryStore { Task { await inventoryStore.reload() } }
+        }
+    }
+    private weak var inventoryStore: InventoryStore?
     var progress: UpdateProgress?
     var isRefreshing = false
     var scriptURL: URL?
@@ -276,9 +281,10 @@ final class ToolkitController {
     /// needs the item's data to render while its "Updated" badge is showing.
     var recentItemsByID: [String: UpdateItem] = [:]
 
-    /// Packages from beyond Homebrew (`OtherPackage.id`) whose background
-    /// update is running right now - what their rows show a spinner for.
+    /// Packages from beyond Homebrew (`OtherPackage.id`) whose update is
+    /// running right now - what their rows show a spinner for.
     var updatingOtherPackageIDs: Set<String> = []
+    var activeTerminalToolID: String?
 
     /// Packages "Update Everything" has lined up behind the one running -
     /// see `updateTools`. Their rows show "Queued".
@@ -329,7 +335,7 @@ final class ToolkitController {
     var activeSingleItem: UpdateItem?
     /// When that run was launched - what tells a result record it wrote from
     /// one an earlier run of the same item left behind, exactly as
-    /// `watchStartedAt` does for the shared progress file.
+    /// `watchedRun.startedAt` does for an older engine's shared progress file.
     var activeSingleItemStartedAt: Date?
     /// The bulk run's own `Process`, kept only so `cancelUpdate()` has
     /// something to signal - never set for a terminal-mode run, where this
@@ -337,18 +343,15 @@ final class ToolkitController {
     /// window, not the actual work, and never set for a per-item run, which
     /// tracks itself in `activeProcesses` instead.
     var bulkProcess: Process?
-    /// Set right before `cancelUpdate()` signals `bulkProcess`, so its
-    /// termination handler knows the exit was requested and skips reporting
-    /// it as a crash - overwriting the "Cancelled" state already written.
-    var cancelledBulkRun = false
+    /// Identifies the bulk process whose completion still owns the bulk slot.
+    /// Cancellation clears it before the old process's exit can arrive.
+    var bulkRunToken: UUID?
 
     var refreshTask: Task<Void, Never>?
     var timerTask: Task<Void, Never>?
     var progressTask: Task<Void, Never>?
-    /// When the current progress watch began, or `nil` when none is running.
-    /// Anything written to the shared progress file before this belongs to an
-    /// earlier run - see `ProgressWatch` and `UpdateProgress.modified`.
-    var watchStartedAt: Date?
+    /// The run currently being watched for the progress banner.
+    var watchedRun: ProgressWatch.Run?
     /// When this app last concluded on its own that the shared run was over:
     /// a bulk process of ours died, or the user cancelled one. Neither gets
     /// to write its ending, so the entry left in the file still says
@@ -389,7 +392,8 @@ final class ToolkitController {
 
     let preferences: AppPreferences
 
-    init(preferences: AppPreferences) {
+    init(preferences: AppPreferences, inventoryStore: InventoryStore? = nil) {
+        self.inventoryStore = inventoryStore
         self.preferences = preferences
         scriptURL = ToolkitPaths.locateScript()
         reload()

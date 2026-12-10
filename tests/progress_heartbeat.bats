@@ -114,6 +114,44 @@ setup() {
     [ "$output" = "pid=[]" ]
 }
 
+@test "an app run's finalizer cannot change another app run or the CLI record" {
+    local terminal_run="A6C43D9F-7316-44C5-A561-3DC5B8BB9CBD"
+    local background_run="839E9C83-D8E4-4A25-851C-FA64DF4B9528"
+    local cache_dir="$TEST_HOME/Library/Application Support/MacSoftwareUpdater/cache"
+
+    run run_zsh_snippet 'progress_write "done" "complete" "" "" ""'
+    [ "$status" -eq 0 ]
+    GUIDEAPP_PROGRESS_RUN_ID="$terminal_run" run run_zsh_snippet '
+        progress_write "running" "single" "example" "" ""
+        progress_heartbeat_stop
+    '
+    [ "$status" -eq 0 ]
+    GUIDEAPP_PROGRESS_RUN_ID="$background_run" run run_zsh_snippet '
+        progress_write "running" "scan-migration" "" "" ""
+        progress_finalize 1
+    '
+    [ "$status" -eq 0 ]
+    [ "$(cat "$cache_dir/progress")" = "v1|done|complete|||||" ]
+    [ "$(cat "$cache_dir/progress-runs/$terminal_run")" = "v1|running|single|example||||" ]
+    [ "$(cat "$cache_dir/progress-runs/$background_run")" = "v1|failed|scan-migration|||||" ]
+}
+
+@test "an overlapping CLI invocation cannot change the record owned by the first" {
+    export REPO_SCRIPT
+    export PROGRESS_HEARTBEAT_INTERVAL=0
+    run run_zsh_snippet '
+        progress_write "running" "brew-upgrade" "example" "1" "2"
+        zsh -c '\''source "$REPO_SCRIPT"
+            progress_write "running" "scan-migration" "" "" ""
+            progress_finalize 1
+        '\''
+        cat "$PROGRESS_FILE"
+        progress_finalize 0
+    '
+    [ "$status" -eq 0 ]
+    [ "$output" = "v1|running|brew-upgrade|example|1|2||" ]
+}
+
 @test "starting the stamper does not trip the run's errexit" {
     # progress_write runs from paths with 'set -e' on (the run dispatcher):
     # a guard of the "already stamping?" kind returning non-zero must not

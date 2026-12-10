@@ -41,21 +41,13 @@ extension ToolkitController {
     /// ProgressBanner already renders for a failed update, so a crash is
     /// exactly as visible as a script-reported failure - never a silent no-op.
     ///
-    /// `endedTheWatchedRun` marks the one caller whose process *is* the run
-    /// the progress watch is following: the watch is now waiting on something
-    /// that can never write again, so it gets stopped here and its
-    /// end-of-run work done in its place. Every other caller (a dry run, a
-    /// launcher that never opened its terminal) must leave a watch that
-    /// belongs to some other run running - its next poll puts the real state
-    /// back on the banner by itself.
-    ///
-    /// `startedAt` is when this process was launched, and is what makes an
-    /// entry in the progress file attributable to it. The launcher paths pass
-    /// it because they have no progress watch of their own to date an entry
-    /// against; `endedTheWatchedRun` uses the watch's own start instead.
-    func reportFailure(_ outcome: ProcessOutcome,
-                       startedAt: Date? = nil,
-                       endedTheWatchedRun: Bool = false) {
+    /// `run` is set for a process or terminal launcher the banner follows.
+    /// A fire-and-forget action may fail independently of that watch.
+    func reportFailure(_ outcome: ProcessOutcome, run: ProgressWatch.Run? = nil) {
+        if run == nil, watchedRun != nil {
+            report(.startRun, .from(outcome))
+            return
+        }
         // Deliberately not routed through `report`/`lastFailure`: this writes
         // the failure into `progress` below, which ProgressBanner already
         // renders. Doing both would put the same error on screen twice.
@@ -70,15 +62,14 @@ extension ToolkitController {
         // `outcome.summary` is raw shell English. But only when *this* run
         // wrote it: an older entry describes some earlier run and must never
         // be shown as this one's outcome.
-        let recordedSince = endedTheWatchedRun ? watchStartedAt : startedAt
-        let ownEnding = recordedSince.flatMap { started -> UpdateProgress? in
-            guard let latest = UpdateProgress.load(),
+        let ownEnding = run.flatMap { run -> UpdateProgress? in
+            guard let latest = UpdateProgress.load(from: run.file),
                   latest.state == .failed,
-                  latest.modified >= started else { return nil }
+                  latest.modified >= run.startedAt else { return nil }
             return latest
         }
 
-        if endedTheWatchedRun {
+        if let run, watchedRun?.id == run.id {
             // Nothing more can reach the progress file now, so the watch must
             // not go on spending its startup window overwriting this failure -
             // and neither may a later re-read of the entry it left behind.
@@ -119,25 +110,48 @@ extension ToolkitController {
     func startBulkProcess(
         script: URL,
         arguments: [String],
+        run: ProgressWatch.Run,
         captureStandardOutput: Bool = false,
         onFinished: ((ProcessOutcome) -> Void)? = nil
     ) {
+        let token = run.id
+        bulkRunToken = token
         bulkProcess = startProcess(
             script: script,
             arguments: arguments,
+            extraEnvironment: run.environment,
             captureStandardOutput: captureStandardOutput
         ) { [weak self] outcome in
             guard let self else { return }
-            self.bulkProcess = nil
-            guard !self.cancelledBulkRun else {
-                self.cancelledBulkRun = false
+            guard self.bulkRunToken == token else {
+                run.discard()
                 return
             }
+            self.bulkRunToken = nil
+            self.bulkProcess = nil
             if let onFinished {
                 onFinished(outcome)
             } else if !outcome.succeeded {
-                self.reportFailure(outcome, endedTheWatchedRun: true)
+                self.reportFailure(outcome, run: run)
             }
+        }
+    }
+
+    /// The short-lived launcher hands the same progress ID to the terminal
+    /// child. Reserve the watch before launching so a second click cannot
+    /// replace the run that owns the banner and its row.
+    func launchTerminalRun(
+        script: URL, arguments: [String], tracking item: UpdateItem? = nil, toolID: String? = nil
+    ) {
+        guard let run = startProgressWatch() else { return }
+        if let item { beginTrackingSingleItem(item) }
+        if let toolID {
+            activeTerminalToolID = toolID
+            updatingOtherPackageIDs.insert(toolID)
+        }
+        _ = startProcess(script: script, arguments: arguments, extraEnvironment: run.environment) { [weak self] outcome in
+            guard let self, self.watchedRun?.id == run.id, !outcome.succeeded else { return }
+            self.reportFailure(outcome, run: run)
         }
     }
 

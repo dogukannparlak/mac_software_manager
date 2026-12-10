@@ -123,6 +123,18 @@ progress_entry() {
     assert_contains "exists=no" "$output"
 }
 
+@test "the Terminal child receives the same app progress run ID" {
+    local run_id="A6C43D9F-7316-44C5-A561-3DC5B8BB9CBD"
+    export GUIDEAPP_PROGRESS_RUN_ID="$run_id"
+    run run_zsh_snippet '
+        launch_via_terminal_app() { print -r -- "$1"; }
+        launch_in_terminal /fake/script all
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "GUIDEAPP_PROGRESS_RUN_ID=" "$output"
+    assert_contains "$run_id" "$output"
+}
+
 # A launch that failed belongs to no run at all, so it must not overwrite the
 # entry a run that IS alive is using - that would put an error on the banner
 # for a live update and drain GuideApp's per-item queue on top of it.

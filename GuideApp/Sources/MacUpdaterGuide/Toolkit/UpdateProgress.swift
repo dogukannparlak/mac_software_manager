@@ -248,8 +248,7 @@ struct UpdateProgress: Equatable, Sendable {
 
     // MARK: - Reading
 
-    static func load() -> UpdateProgress? {
-        let url = ToolkitPaths.cacheFile("progress")
+    static func load(from url: URL = ToolkitPaths.cacheFile("progress")) -> UpdateProgress? {
         let path = url.path(percentEncoded: false)
 
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
@@ -261,11 +260,26 @@ struct UpdateProgress: Equatable, Sendable {
         return parse(raw: raw, modified: modified)
     }
 
+    /// Without an app-owned watch, prefer active work. This also finds
+    /// terminal runs still working after the user reopened the app.
+    static func loadUnwatched() -> UpdateProgress? {
+        let shared = load()
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: ToolkitPaths.progressRunsDirectory, includingPropertiesForKeys: nil
+        )) ?? []
+        let active = files.lazy
+            .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+            .compactMap { load(from: $0) }
+            .filter(\.isRunning)
+            .max { $0.modified < $1.modified }
+        guard let active, let shared else { return active ?? shared }
+        return !shared.isRunning || active.modified > shared.modified ? active : shared
+    }
+
     /// The parsing logic in isolation, taking the file's raw content and
     /// modification date directly rather than reading them from disk - kept
-    /// separate from `load()` (which is tied to the real, non-injectable
-    /// `ToolkitPaths.cacheFile` location) so it can be unit-tested against
-    /// arbitrary payloads without touching the filesystem.
+    /// separate from `load(from:)` so it can be unit-tested against arbitrary
+    /// payloads without touching the filesystem.
     ///
     /// A missing or unrecognized version field (fields[0]) returns `nil` -
     /// the same "nothing to show" outcome every other malformed line already

@@ -23,9 +23,16 @@ extension ToolkitController {
         }
 
         if preferences.runUpdatesInTerminal {
-            return updateToolInTerminal(package, script: script)
+            launchTerminalRun(
+                script: script, arguments: ["update_tool", package.source.rawValue, package.name], toolID: package.id
+            )
+            return
         }
 
+        startBackgroundToolUpdate(package, script: script)
+    }
+
+    private func startBackgroundToolUpdate(_ package: OtherPackage, script: URL) {
         updatingOtherPackageIDs.insert(package.id)
 
         _ = startProcess(
@@ -70,23 +77,11 @@ extension ToolkitController {
 
     func startNextQueuedTool() {
         guard updatingOtherPackageIDs.isEmpty, !queuedOtherPackages.isEmpty else { return }
-        updateTool(queuedOtherPackages.removeFirst())
-    }
-
-    /// The same update in the user's terminal (`update_tool`).
-    private func updateToolInTerminal(_ package: OtherPackage, script: URL) {
-        let startedAt = Date()
-        Task {
-            let outcome = await Self.run(
-                script: script,
-                arguments: ["update_tool", package.source.rawValue, package.name]
-            )
-            await MainActor.run {
-                guard outcome.succeeded else {
-                    return self.reportFailure(outcome, startedAt: startedAt)
-                }
-                self.startProgressWatch(startedAt: startedAt)
-            }
+        guard let script = scriptURL else {
+            return report(.updateItem, subject: queuedOtherPackages.first?.name, .toolkitMissing)
         }
+        // This queue belongs to an update that began in the background.
+        // Switching the preference should affect new actions, not stall it.
+        startBackgroundToolUpdate(queuedOtherPackages.removeFirst(), script: script)
     }
 }

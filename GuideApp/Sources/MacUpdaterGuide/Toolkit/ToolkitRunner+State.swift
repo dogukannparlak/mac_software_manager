@@ -4,7 +4,7 @@ import Foundation
 /// running - see `ToolkitRunner.swift` for the type itself.
 ///
 /// Everything here is about a run this app is watching rather than starting:
-/// re-reading the cache, following the shared progress file, and taking a run
+/// re-reading the cache, following progress, and taking a run
 /// down on request.
 extension ToolkitController {
 
@@ -16,16 +16,19 @@ extension ToolkitController {
         refreshProgressFromDisk()
     }
 
-    /// Re-reads just the progress entry - what someone else's run (or a run
-    /// that died) has left in the shared file since this app last looked.
+    /// Re-reads the current app run, or the shared record for direct CLI runs.
     ///
     /// A run being watched owns `progress` (see `startProgressWatch`): an
     /// entry older than that watch is an earlier run's, and letting a read
     /// that happens to land mid-startup put it back on the banner would undo
     /// exactly what the watch is there to prevent.
     func refreshProgressFromDisk() {
-        let latest = UpdateProgress.load()
-        if let started = watchStartedAt, (latest?.modified ?? .distantPast) < started { return }
+        if let run = watchedRun {
+            guard let latest = UpdateProgress.load(from: run.file), latest.modified >= run.startedAt else { return }
+            progress = latest
+            return
+        }
+        let latest = UpdateProgress.loadUnwatched()
         // Same rule for a run this app has already buried: only an entry
         // written *after* that verdict can be a run still worth showing.
         if let resolved = resolvedRunAt, (latest?.modified ?? .distantPast) <= resolved { return }
@@ -102,17 +105,22 @@ extension ToolkitController {
         let pkill = Process()
         pkill.executableURL = URL(filePath: "/usr/bin/pkill")
         pkill.arguments = ["-TERM", "-P", String(process.processIdentifier)]
-        try? pkill.run()
-        pkill.waitUntilExit()
+        if (try? pkill.run()) != nil {
+            pkill.waitUntilExit()
+        }
 
-        process.terminate()
+        if process.isRunning {
+            process.terminate()
+        }
     }
 
     /// Stops the bulk run in progress - `terminateWithChildren` for how, and
     /// `cancelItemUpdate` for the single-row equivalent.
     func cancelUpdate() {
         guard let process = bulkProcess, process.isRunning else { return }
-        cancelledBulkRun = true
+        bulkRunToken = nil
+        bulkProcess = nil
+        isScanningMigration = false
 
         terminateWithChildren(process)
 
@@ -122,16 +130,10 @@ extension ToolkitController {
 
         resolvedRunAt = Date()
         progress = UpdateProgress(state: .failed, phase: .cancelled, item: "", index: nil, total: nil)
-        if let active = activeSingleItem {
-            itemStatuses[active.id] = .failed
-            endFractionSimulation(for: active.id)
-            activeSingleItem = nil
-            activeSingleItemStartedAt = nil
-            scheduleStatusClear(for: active.id)
-        }
+        drainQueue()
     }
 
-    /// Watches the shared progress file for as long as a *bulk* (or
+    /// Watches the run's progress file for as long as a *bulk* (or
     /// terminal-mode single-item) run is in flight, so the menu bar can name
     /// the package currently being installed.
     ///
@@ -139,60 +141,58 @@ extension ToolkitController {
     /// `ProgressWatch.startupTimeout` to write its first line (a terminal
     /// window has to open, `acquire_lock` can block for 20 seconds), and only
     /// after it has been seen does silence mean the run is over.
-    func startProgressWatch(startedAt: Date = Date()) {
-        guard progressTask == nil else { return }
+    func startProgressWatch() -> ProgressWatch.Run? {
+        guard progressTask == nil, bulkRunToken == nil else { return nil }
 
-        watchStartedAt = startedAt
-        // A new run owns the file from here on; whatever the last one died
-        // leaving in it is no longer what anybody is reading.
+        let run = ProgressWatch.Run(isIsolated: BundledEngine.libraryDirectory != nil)
+        watchedRun = run
         resolvedRunAt = nil
         progress = Self.startingUp
 
         progressTask = Task { [weak self] in
-            var watch = ProgressWatch(startedAt: startedAt)
+            var watch = ProgressWatch(startedAt: run.startedAt)
             while !Task.isCancelled {
                 try? await Task.sleep(for: ProgressWatch.pollInterval)
                 guard !Task.isCancelled, let self else { return }
 
-                let latest = UpdateProgress.load()
+                let latest = UpdateProgress.load(from: run.file)
                 let step = watch.step(latest: latest, now: Date())
                 let ownProgress = watch.progressForRun(latest)
 
-                await MainActor.run {
-                    switch step {
-                    case .awaitingStart:
-                        // Nothing of this run's on disk yet: say "starting"
-                        // rather than show whatever an earlier run left there.
-                        self.progress = Self.startingUp
-                    case .observed, .finished:
-                        self.progress = ownProgress
-                    case .neverStarted:
-                        self.progress = UpdateProgress(
-                            state: .failed, phase: .notStarted, item: "", index: nil, total: nil
-                        )
-                    }
+                switch step {
+                case .awaitingStart:
+                    // Nothing of this run's on disk yet: say "starting"
+                    // rather than show whatever an earlier run left there.
+                    self.progress = Self.startingUp
+                case .observed, .finished:
+                    self.progress = ownProgress
+                case .neverStarted:
+                    self.progress = UpdateProgress(
+                        state: .failed, phase: .notStarted, item: "", index: nil, total: nil
+                    )
+                }
 
-                    // A terminal-mode single-item run's own row has no
-                    // Process of ours to poll (see beginFractionSimulation) -
-                    // this shared file, which the cask download watcher also
-                    // writes real bytes into for exactly this run, is the
-                    // only account of it this app has.
-                    if let active = self.activeSingleItem,
-                       ownProgress?.phase == .single,
-                       let fraction = ownProgress?.downloadFraction {
-                        self.itemFractions[active.id] = fraction
-                    }
+                // A terminal-mode single-item run's own row has no
+                // Process of ours to poll (see beginFractionSimulation) -
+                // this file, which the cask download watcher also
+                // writes real bytes into for exactly this run, is the
+                // only account of it this app has.
+                if let active = self.activeSingleItem,
+                   ownProgress?.phase == .single,
+                   let fraction = ownProgress?.downloadFraction {
+                    self.itemFractions[active.id] = fraction
                 }
 
                 switch step {
                 case .awaitingStart, .observed:
                     continue
                 case .finished, .neverStarted:
-                    await MainActor.run { self.finishProgressWatch() }
+                    self.finishProgressWatch()
                     return
                 }
             }
         }
+        return run
     }
 
     /// What the banner shows between "the run was asked for" and "the run
@@ -208,11 +208,11 @@ extension ToolkitController {
     private func finishProgressWatch() {
         snapshot = UpdateSnapshot.load()
         resolveActiveSingleItem()
+        if watchedRun?.isIsolated == true { resolvedRunAt = progress?.modified }
+        stopProgressWatch()
         // The bulk run holding up the concurrency queue (see `startOrQueue`)
         // just finished - anything queued behind it can start now.
         drainQueue()
-        progressTask = nil
-        watchStartedAt = nil
     }
 
     /// Drops the watch without resolving anything through it - for the paths
@@ -221,7 +221,13 @@ extension ToolkitController {
     func stopProgressWatch() {
         progressTask?.cancel()
         progressTask = nil
-        watchStartedAt = nil
+        watchedRun?.discard()
+        watchedRun = nil
+        if let toolID = activeTerminalToolID {
+            activeTerminalToolID = nil
+            updatingOtherPackageIDs.remove(toolID)
+            startNextQueuedTool()
+        }
     }
 
     func relocateScript() {

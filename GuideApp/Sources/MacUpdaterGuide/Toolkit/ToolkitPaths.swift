@@ -58,6 +58,10 @@ enum ToolkitPaths {
         cacheDirectory.appending(path: name)
     }
 
+    static var progressRunsDirectory: URL {
+        cacheDirectory.appending(path: "progress-runs", directoryHint: .isDirectory)
+    }
+
     /// Where a headless single-item run's cask download watcher
     /// (`cask_download_watch_start`, lib/cache.sh) reports real byte
     /// progress for the run with this PID. That run skips the shared

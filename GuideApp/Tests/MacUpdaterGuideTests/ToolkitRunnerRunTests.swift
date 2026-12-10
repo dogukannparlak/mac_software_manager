@@ -103,6 +103,57 @@ final class ToolkitRunnerRunTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledMigrationScanReleasesTheSlotAndDoesNotClearItsReplacement() async throws {
+        let script = try makeFixture("exec sleep 15")
+        let toolkit = ToolkitController(preferences: AppPreferences())
+        toolkit.scriptURL = script
+
+        toolkit.scanMigration()
+        let cancelled = try XCTUnwrap(toolkit.bulkProcess)
+        XCTAssertTrue(toolkit.isScanningMigration)
+        toolkit.cancelUpdate()
+        XCTAssertFalse(toolkit.isScanningMigration)
+        XCTAssertNil(toolkit.bulkProcess)
+        XCTAssertEqual(toolkit.progress?.phase, .cancelled)
+
+        toolkit.scanMigration()
+        defer { toolkit.cancelUpdate() }
+        let replacement = try XCTUnwrap(toolkit.bulkProcess)
+        for _ in 0..<30 where cancelled.isRunning {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // The Process exit handler dispatches to the main actor.
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertFalse(cancelled.isRunning)
+        XCTAssertTrue(toolkit.bulkProcess === replacement)
+        XCTAssertTrue(toolkit.isScanningMigration)
+    }
+
+    @MainActor
+    func testTerminalToolRemainsInFlightAfterTheLauncherReturns() async throws {
+        let script = try makeFixture(#"print -r -- "$*" >> "$0.launches""#)
+        let log = script.appendingPathExtension("launches")
+        addTeardownBlock { try? FileManager.default.removeItem(at: log) }
+        let toolkit = ToolkitController(preferences: AppPreferences())
+        toolkit.scriptURL = script
+        let package = OtherPackage(source: .npm, name: "example", version: "1", location: nil, latestVersion: "2")
+
+        toolkit.launchTerminalRun(script: script, arguments: ["update_tool", "npm", "example"], toolID: package.id)
+        defer { toolkit.stopProgressWatch() }
+        toolkit.updateTool(package)
+        for _ in 0..<30 where !FileManager.default.fileExists(atPath: log.path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        toolkit.updateTool(package)
+        try await Task.sleep(for: .milliseconds(100))
+
+        XCTAssertEqual(try String(contentsOf: log, encoding: .utf8), "update_tool npm example\n")
+        XCTAssertTrue(toolkit.updatingOtherPackageIDs.contains(package.id))
+        toolkit.stopProgressWatch()
+        XCTAssertFalse(toolkit.updatingOtherPackageIDs.contains(package.id))
+    }
+
+    @MainActor
     func testDirectUpdateLeavesAnAlreadyQueuedToolWaiting() async {
         let toolkit = ToolkitController(preferences: AppPreferences())
         toolkit.scriptURL = nil

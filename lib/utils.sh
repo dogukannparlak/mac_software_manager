@@ -393,7 +393,12 @@ launch_in_terminal() {
     local cmd="${(qq)script_path} run ${(@qq)args}"
     # '/usr/bin/env', not a bare 'VAR=value' prefix: iTerm2 may exec its
     # command without a shell in between, and env works either way.
-    [[ -n "${LIB_DIR:-}" ]] && cmd="/usr/bin/env MSU_LIB_DIR=${(qq)LIB_DIR} $cmd"
+    local -a inherited_environment=()
+    [[ -n "${LIB_DIR:-}" ]] && inherited_environment+=("MSU_LIB_DIR=${(qq)LIB_DIR}")
+    if [[ -n "${GUIDEAPP_PROGRESS_RUN_ID:-}" ]]; then
+        inherited_environment+=("GUIDEAPP_PROGRESS_RUN_ID=${(qq)GUIDEAPP_PROGRESS_RUN_ID}")
+    fi
+    (( ${#inherited_environment[@]} )) && cmd="/usr/bin/env ${inherited_environment[*]} $cmd"
     # The same command as an AppleScript string literal, for iTerm below.
     local cmd_as="$(applescript_escape "$cmd")"
 

@@ -37,18 +37,19 @@ extension ToolkitController {
     /// and writes a list. Nothing is installed, moved or downloaded, which is
     /// what makes it safe to offer as a plain button.
     ///
-    /// A bulk run rather than a per-item one, and watched through the shared
+    /// A bulk run rather than a per-item one, and watched through its own
     /// progress file: the engine writes `scan-migration` there, so
     /// `ProgressBanner` names the step with no extra wiring.
     func scanMigration() {
         guard let script = scriptURL else { return report(.migrateScan, .toolkitMissing) }
-        guard !isScanningMigration else { return }
+        guard !isScanningMigration, let run = startProgressWatch() else { return }
 
         isScanningMigration = true
-        startProgressWatch()
         // stdout, because that is where the engine puts the one answer this
         // call has to tell apart from a real failure - see `scanBusy`.
-        startBulkProcess(script: script, arguments: ["scan_migration"], captureStandardOutput: true) { [weak self] outcome in
+        startBulkProcess(
+            script: script, arguments: ["scan_migration"], run: run, captureStandardOutput: true
+        ) { [weak self] outcome in
             guard let self else { return }
             self.isScanningMigration = false
 
@@ -61,8 +62,9 @@ extension ToolkitController {
                     self.stopProgressWatch()
                     self.progress = nil
                     self.report(.migrateScan, .scanBusy)
+                    self.drainQueue()
                 } else {
-                    self.reportFailure(outcome, endedTheWatchedRun: true)
+                    self.reportFailure(outcome, run: run)
                 }
                 return
             }
@@ -125,7 +127,7 @@ extension ToolkitController {
     /// sudo, because a background run has nowhere to show a password prompt.
     /// Here Homebrew has a tty and can ask.
     ///
-    /// Single-flight and watched through the shared progress file, exactly
+    /// Single-flight and watched through its own progress file, exactly
     /// like `updateSingle`'s terminal branch - the engine's `run migrate` mode
     /// writes `migrate` there, and `resolveActiveSingleItem` reads the run's
     /// result record when the file goes quiet.
@@ -134,23 +136,11 @@ extension ToolkitController {
             return report(.migrateItem, subject: candidate.appName, .toolkitMissing)
         }
 
-        let item = Self.migrationItem(for: candidate)
-        beginTrackingSingleItem(item)
-        let startedAt = Date()
-        Task {
-            let outcome = await Self.run(
-                script: script,
-                arguments: ["migrate_app_in_terminal", candidate.appName, candidate.token, mode.rawValue]
-            )
-            await MainActor.run {
-                // See `launchUpdate`: nothing to watch if the launcher itself
-                // failed - no terminal opened, so nothing will ever write.
-                guard outcome.succeeded else {
-                    return self.reportFailure(outcome, startedAt: startedAt)
-                }
-                self.startProgressWatch(startedAt: startedAt)
-            }
-        }
+        launchTerminalRun(
+            script: script,
+            arguments: ["migrate_app_in_terminal", candidate.appName, candidate.token, mode.rawValue],
+            tracking: Self.migrationItem(for: candidate)
+        )
     }
 
     /// The row identity a migration run is tracked under.
