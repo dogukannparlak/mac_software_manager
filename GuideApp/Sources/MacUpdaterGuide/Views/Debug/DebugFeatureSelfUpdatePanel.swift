@@ -92,7 +92,7 @@ struct DebugFeatureSelfUpdatePanel: View {
 
             Button("checkToolkitUpdate() — engine's own check") {
                 log.note("toolkit.checkToolkitUpdate() - the engine writes .plugin_update_pending itself")
-                toolkit.checkToolkitUpdate()
+                Task { await toolkit.checkToolkitUpdate() }
             }
 
             Button("Install toolkit update", role: .destructive) {

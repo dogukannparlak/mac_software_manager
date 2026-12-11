@@ -330,10 +330,10 @@ struct UninstallPage: View {
         }
 
         let steps = UninstallStep.allCases.filter { selection.contains($0) }
-        var combinedResults: [UninstallStepResult] = []
+        var combinedResults: [UninstallResult] = []
         if turnOffLoginItem, dryRun {
             combinedResults.append(
-                UninstallStepResult(step: .loginItem, outcome: .dryRun, detail: "SMAppService")
+                UninstallResult(step: .loginItem, outcome: .dryrun, detail: "SMAppService")
             )
         }
         let outcome = await UninstallPlan.run(

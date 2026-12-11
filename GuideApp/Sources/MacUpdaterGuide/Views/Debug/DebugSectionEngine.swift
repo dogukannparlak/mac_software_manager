@@ -182,7 +182,7 @@ struct DebugSectionEngine: View {
                     .disabled(toolkit.isRefreshing)
                     Button("checkToolkitUpdate()") {
                         log.note("ToolkitController.checkToolkitUpdate()")
-                        toolkit.checkToolkitUpdate()
+                        Task { await toolkit.checkToolkitUpdate() }
                     }
                     Spacer(minLength: 0)
                 }
