@@ -3,12 +3,16 @@ name: CI
 on:
   push:
     # Feature and fix branches run the full suite before they ever open a PR.
-    branches: [main, 'feature/**', 'fix/**']
+    branches: [main, 'feat/**', 'feature/**', 'fix/**']
   pull_request:
     # Filters on the branch a PR targets, not the one it comes from, so the
     # feature/fix globs above have no meaning here - everything merges to main.
     branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
@@ -22,13 +26,16 @@ jobs:
       - name: Parse every script with zsh
         run: |
           set -e
-          for script in setup_mac.sh uninstall.sh update_system.1h.sh lib/*.sh tools/*.sh; do
+          for script in setup_mac.sh uninstall.sh update_system.1h.sh lib/*.sh tools/*.sh GuideApp/run.sh; do
             echo "==> $script"
             zsh -n "$script"
           done
 
       - name: Version strings match VERSION
         run: ./tools/sync_version.sh --check
+
+      - name: Bundled EngineResources match repository
+        run: ./tools/sync_engine_resources.sh --check
 
       - name: SHA256SUMS matches the distributed scripts
         # Self-update refuses to install anything not listed here, so a stale
@@ -58,6 +65,12 @@ jobs:
           [ -d "$HOME/Library/Application Support/MacSoftwareUpdater/cache" ] \
             || { echo "::error::engine did not create its state folder"; exit 1; }
 
+      - name: Cache Homebrew downloads (bats-core)
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: ${{ runner.os }}-brew-bats-core
+
       - name: Install bats-core
         run: brew install bats-core
 
@@ -78,6 +91,23 @@ jobs:
       - name: swift test
         run: swift test --package-path GuideApp
 
+  xcode-build:
+    name: Xcode app build (GuideApp)
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build MacUpdaterGuide.xcodeproj (Debug)
+        run: |
+          xcodebuild \
+            -project GuideApp/MacUpdaterGuide.xcodeproj \
+            -scheme MacUpdaterGuide \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
   shellcheck:
     name: shellcheck (advisory)
     runs-on: ubuntu-latest
@@ -94,7 +124,7 @@ jobs:
       - name: Run shellcheck as bash
         run: |
           shellcheck --shell=bash --severity=warning \
-            setup_mac.sh uninstall.sh update_system.1h.sh lib/*.sh tools/*.sh || true
+            setup_mac.sh uninstall.sh update_system.1h.sh lib/*.sh tools/*.sh
 
   swiftlint:
     name: SwiftLint
@@ -108,6 +138,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Cache Homebrew downloads (swiftlint)
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: ${{ runner.os }}-brew-swiftlint
 
       - name: Install SwiftLint
         run: brew install swiftlint
