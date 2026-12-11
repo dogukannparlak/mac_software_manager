@@ -57,4 +57,15 @@ final class QueueControlTests: XCTestCase {
         XCTAssertNil(neverSucceeded.lastChecked)
         XCTAssertNil(neverSucceeded.errorDetail)
     }
+
+    func testConflictingAppPathExtractsHomebrewConflictPath() {
+        let stderr = "Error: It seems there is already an App at '/Applications/Visual Studio Code.app'."
+        XCTAssertEqual(
+            ToolkitController.ActionFailure.Reason.conflictingAppPath(in: stderr),
+            "/Applications/Visual Studio Code.app"
+        )
+        XCTAssertNil(
+            ToolkitController.ActionFailure.Reason.conflictingAppPath(in: "Error: Failure while executing brew")
+        )
+    }
 }

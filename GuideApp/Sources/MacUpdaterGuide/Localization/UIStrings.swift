@@ -60,6 +60,20 @@ enum UIStrings {
     static let sourceOtherPackages = Localized("Other Tools", "Diğer Araçlar")
     static let scanFailedShort = Localized("failed", "hata")
     static let scanNeverShort = Localized("not checked", "kontrol yok")
+    static let fixConflict = Localized("Fix Conflict…", "Çakışmayı Çöz…")
+    static let conflictSheetTitle = Localized("Existing App Conflict", "Mevcut Uygulama Çakışması")
+    static let conflictSheetMessageFormat = Localized(
+        "Homebrew stopped updating %@ because another copy already exists at:",
+        "Homebrew %@ güncellemesini durdurdu çünkü şu konumda zaten bir kopya var:"
+    )
+    static let conflictBackupAndReinstall = Localized(
+        "Back Up & Reinstall (--force)",
+        "Yedekle ve Yeniden Kur (--force)"
+    )
+    static let conflictBackupHelp = Localized(
+        "Moves the existing app to a safe backup folder first and restores it automatically if reinstall fails.",
+        "Mevcut uygulamayı önce güvenli yedek klasörüne taşır; yeniden kurulum başarısız olursa otomatik geri yükler."
+    )
     static let refreshNow = Localized("Refresh Now", "Şimdi Yenile")
     static let openGuide = Localized("Open App", "Uygulamayı Aç")
     static let settings = Localized("Settings…", "Ayarlar…")

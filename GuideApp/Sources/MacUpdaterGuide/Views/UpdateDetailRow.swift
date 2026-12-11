@@ -174,6 +174,17 @@ struct UpdateDetailRow: View {
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.orange)
                     .help(failureReason ?? UIStrings.updateFailedRowStatus[loc.language])
+                if let conflictPath = toolkit.itemCaskConflicts[item.id] {
+                    Button(UIStrings.fixConflict[loc.language]) {
+                        toolkit.pendingCaskConflict = ToolkitController.CaskConflict(
+                            item: item,
+                            appPath: conflictPath,
+                            detail: failureReason ?? ""
+                        )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
                 Button(UIStrings.retryUpdate[loc.language]) {
                     toolkit.retryItem(item)
                 }

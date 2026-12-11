@@ -243,6 +243,14 @@ struct UpdatesView: View {
         } message: {
             Text(UIStrings.cancelUpdateConfirmMessage[loc.language])
         }
+        .sheet(
+            item: Binding(
+                get: { toolkit.pendingCaskConflict },
+                set: { toolkit.pendingCaskConflict = $0 }
+            )
+        ) { conflict in
+            CaskConflictSheet(conflict: conflict)
+        }
     }
 
     private var header: some View {

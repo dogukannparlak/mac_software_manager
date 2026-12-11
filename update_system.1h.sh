@@ -813,6 +813,12 @@ if [[ "$1" == "migrate_app" ]]; then
     exit 0
 fi
 
+# Safely back up a colliding .app bundle and reinstall the Homebrew cask with --force.
+if [[ "$1" == "repair_cask_conflict" ]]; then
+    load_config_safely
+    run_mode_repair_cask_conflict "$2" "$3"
+fi
+
 # Main Update Execution (Run)
 if [[ "$1" == "run" ]]; then
     MODE="${2:-all}"

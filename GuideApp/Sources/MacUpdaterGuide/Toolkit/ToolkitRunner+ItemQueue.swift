@@ -75,7 +75,41 @@ extension ToolkitController {
         statusClearTasks.removeValue(forKey: item.id)?.cancel()
         itemStatuses[item.id] = nil
         itemFailureReasons[item.id] = nil
+        itemCaskConflicts[item.id] = nil
         updateSingle(item)
+    }
+
+    /// Safely backs up the colliding `.app` bundle and reinstalls the cask with
+    /// `--force` via the engine's `repair_cask_conflict` command.
+    func repairCaskConflict(_ conflict: CaskConflict) {
+        guard let script = scriptURL else {
+            return report(.updateItem, subject: conflict.item.name, .toolkitMissing)
+        }
+        pendingCaskConflict = nil
+        let item = conflict.item
+        statusClearTasks.removeValue(forKey: item.id)?.cancel()
+        itemFailureReasons[item.id] = nil
+        itemCaskConflicts[item.id] = nil
+        itemStatuses[item.id] = .updating
+        beginFractionSimulation(for: item.id)
+
+        Task { [weak self] in
+            let outcome = await Self.run(
+                script: script,
+                arguments: ["repair_cask_conflict", item.name, conflict.appPath]
+            )
+            guard let self else { return }
+            self.endFractionSimulation(for: item.id)
+            if outcome.succeeded {
+                self.itemStatuses[item.id] = .succeeded
+                self.reload()
+            } else {
+                self.itemStatuses[item.id] = .failed
+                self.itemFailureReasons[item.id] = .from(outcome)
+                self.report(.updateItem, subject: item.name, .from(outcome))
+            }
+            self.scheduleStatusClear(for: item.id)
+        }
     }
 
     /// Whether a run that holds Homebrew's lock is going right now.
@@ -212,6 +246,12 @@ extension ToolkitController {
             // says which package failed and is gone with the badge, the
             // banner keeps the reason on screen until it has been read.
             itemFailureReasons[item.id] = reason
+            if item.source == .cask,
+               let conflictPath = ActionFailure.Reason.conflictingAppPath(in: outcome.stderr) {
+                itemCaskConflicts[item.id] = conflictPath
+            } else {
+                itemCaskConflicts[item.id] = nil
+            }
 
             // The one failure this app knows a way out of. There is only one
             // answer to "shall I open a terminal for the password prompt this
@@ -244,6 +284,7 @@ extension ToolkitController {
             }
         } else {
             itemFailureReasons[item.id] = nil
+            itemCaskConflicts[item.id] = nil
         }
 
         // Warn if the engine predates result records. A compatible engine

@@ -393,6 +393,64 @@ run_mode_single() {
     exit 0
 }
 
+# --- CASK CONFLICT REPAIR ---
+# Safely backs up an existing colliding .app bundle under $APP_DIR/backups and
+# reinstalls the Homebrew cask with --force. If brew fails, the backup is
+# restored automatically so the application is never lost.
+run_mode_repair_cask_conflict() {
+    local token="$1" app_path="$2"
+
+    if [[ ! "$token" =~ ^[a-z0-9@._-]+$ ]]; then
+        echo "❌ Invalid cask token: $token" >&2
+        exit 1
+    fi
+    if [[ "$app_path" != *.app ]] || [[ "$app_path" == /Applications/Setapp/* ]]; then
+        echo "❌ Refusing to touch path: $app_path" >&2
+        exit 1
+    fi
+    if [[ "$app_path" != /Applications/* && "$app_path" != "$HOME"/Applications/* ]]; then
+        echo "❌ App path must be under /Applications or ~/Applications: $app_path" >&2
+        exit 1
+    fi
+
+    if ! acquire_lock "brew-upgrade" 300; then
+        echo "❌ Another Homebrew upgrade is holding the lock." >&2
+        exit 1
+    fi
+
+    local backup_path=""
+    if [[ -d "$app_path" ]]; then
+        local backup_dir="$APP_DIR/backups"
+        mkdir -p "$backup_dir" || { release_lock "brew-upgrade"; exit 1; }
+        local app_base="${app_path:t}"
+        backup_path="$backup_dir/${app_base%.app}-$(date +%Y%m%d-%H%M%S).app"
+        echo "📦 Backing up $app_path -> $backup_path"
+        if ! mv "$app_path" "$backup_path"; then
+            echo "❌ Could not move $app_path to backup." >&2
+            release_lock "brew-upgrade"
+            exit 1
+        fi
+    fi
+
+    local rc=0
+    echo "🔧 Reinstalling cask '$token' with --force..."
+    brew reinstall --cask --force "$token" || rc=$?
+
+    if (( rc != 0 )); then
+        if [[ -n "$backup_path" && -d "$backup_path" && ! -d "$app_path" ]]; then
+            echo "↩️ Restoring backup $backup_path -> $app_path" >&2
+            mv "$backup_path" "$app_path" || true
+        fi
+        release_lock "brew-upgrade"
+        exit "$rc"
+    fi
+
+    release_lock "brew-upgrade"
+    collect_cache_for_item "cask" "$token"
+    echo "✅ Repaired $token (backup kept at: ${backup_path:-none})"
+    exit 0
+}
+
 # --- OTHER PACKAGE UPDATE ---
 # One package from npm, pipx, uv, cargo or go, through that manager's own
 # update command (run_other_package_update, lib/updaters.sh). The package has

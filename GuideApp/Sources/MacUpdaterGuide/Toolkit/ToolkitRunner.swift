@@ -149,6 +149,18 @@ final class ToolkitController {
                 noTerminalForSudo.contains { outcome.stderr.contains($0) }
             }
 
+            /// Extracts the conflicting `.app` path from Homebrew's
+            /// `It seems there is already an App at '/Applications/Foo.app'.`
+            /// error message, if present.
+            static func conflictingAppPath(in text: String) -> String? {
+                let marker = "already an App at '"
+                guard let startRange = text.range(of: marker) else { return nil }
+                let remainder = text[startRange.upperBound...]
+                guard let endQuote = remainder.firstIndex(of: "'") else { return nil }
+                let path = String(remainder[..<endQuote])
+                return path.hasSuffix(".app") ? path : nil
+            }
+
             /// The part the app words itself: what went wrong, in the
             /// user's language. `nil` where the run's own output is the only
             /// account there is - see `evidence`.
@@ -271,7 +283,16 @@ final class ToolkitController {
         case succeeded
         case failed
     }
+    struct CaskConflict: Identifiable, Equatable, Sendable {
+        let id = UUID()
+        let item: UpdateItem
+        let appPath: String
+        let detail: String
+    }
+
     var itemStatuses: [String: ItemUpdateStatus] = [:]
+    var itemCaskConflicts: [String: String] = [:]
+    var pendingCaskConflict: CaskConflict?
     /// Why a row's own update failed, per `UpdateItem.id`, for as long as its
     /// failed badge is up.
     ///
