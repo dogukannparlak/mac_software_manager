@@ -316,7 +316,7 @@ install_project_file() {
     return 0
 }
 
-# Read a single KEY="value" setting from an existing settings.conf.
+# Read a single KEY="value" setting, allowing surrounding whitespace.
 # Returns non-zero when the file or the key is missing.
 read_existing_setting() {
     local key="$1"
@@ -324,9 +324,10 @@ read_existing_setting() {
 
     [[ -f "$CONFIG_FILE" ]] || return 1
 
-    line=$(grep -E "^${key}=\"[^\"]*\"$" "$CONFIG_FILE" 2>/dev/null | tail -n 1) || return 1
+    line=$(grep -E "^[[:space:]]*${key}=\"[^\"]*\"[[:space:]]*$" "$CONFIG_FILE" 2>/dev/null | tail -n 1) || return 1
     [[ -n "$line" ]] || return 1
 
+    line="${line%"${line##*[![:space:]]}"}"
     line="${line#*=}"
     line="${line#\"}"
     line="${line%\"}"

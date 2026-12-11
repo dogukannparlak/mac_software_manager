@@ -170,10 +170,10 @@ UPDATE_BRANCH="main"
 AUTOSTART="0"
 CLEANUP_ENABLED="0"
 AUTO_INSTALL_APPS="1"
-OTHER_SOURCES_ENABLED="0"
-OTHER_SOURCES_LIST="npm,pipx"
 CODEBERG_USERNAME="someone"
 EOF
+    # The engine and app both accept whitespace around settings lines.
+    printf '  OTHER_SOURCES_ENABLED="0"  \n\tOTHER_SOURCES_LIST="npm,pipx"\t\n' >> "$app_dir/settings.conf"
 
     run env HOME="$TEST_HOME" zsh "$REPO_SETUP_SCRIPT" --local --unattended < /dev/null
 
