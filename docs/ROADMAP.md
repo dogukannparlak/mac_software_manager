@@ -1,8 +1,8 @@
 # Yol Haritası — Önerilen Özellikler
 
-Bu dosya, `claude/stoic-clarke-y7hh1f` dalında yapılan işlerden sonra önerilen
-yeni özellikleri toplar. Hiçbiri henüz yapılmadı; her biri ayrı bir iş olarak
-ele alınabilir.
+Bu dosya, uzun vadeli yeni özellik fikirlerini (Ekim 2026 taslağı) toplar.
+Güncel hata düzeltme ve faz bazlı teknik planlar yerel `docs/reports/` altında
+takip edilir; buradaki öneriler ayrı birer özellik olarak ele alınabilir.
 
 ## Özet
 
@@ -180,7 +180,7 @@ adları önerir; her öneri yine `brew info` ile doğrulanmadan gösterilmez.
 
 ---
 
-## Mevcut daldan kalan küçük işler
+## Diğer açık küçük gözlemler (Ekim 2026 notları)
 
 - **Bağımsız kurulum listesi kalabalık:** `/opt/homebrew/bin` içindeki
   `pip install` ile kurulmuş Python komutları muhtemelen burada görünüyor.
