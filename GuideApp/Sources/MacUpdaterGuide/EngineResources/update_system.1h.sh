@@ -320,7 +320,7 @@ fi
 # lib/run_modes.sh) - the two must never drift apart. See CACHE_FORMAT.md and
 # the doc comment on each lib file for what lives where.
 typeset -a LIB_NAMES
-LIB_NAMES=(utils cache ignored history selfupdate updaters selfupdate_apps app_install migrate run_modes)
+LIB_NAMES=(utils cache progress ignored history selfupdate updaters selfupdate_apps app_install migrate run_modes)
 
 # MSU_LIB_DIR overrides where libs are sourced from - GuideApp sets it for the
 # engine it ships, and the bats suite (tests/test_helper.bash) points it at the
@@ -441,25 +441,7 @@ if [[ "$1" == "change_terminal" ]]; then
     fi
 
     # Update config file
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        mkdir -p "$APP_DIR"
-        cat > "$CONFIG_FILE" << EOF
-# Mac Software Manager Configuration
-# Generated on $(date)
-
-# Terminal app to use for running updates
-# Valid values: Terminal, iTerm2, Warp, Alacritty, Ghostty
-PREFERRED_TERMINAL="$SELECTION"
-EOF
-        chmod 600 "$CONFIG_FILE" 2>/dev/null || true
-    else
-        # Update existing config
-        if grep -q "^PREFERRED_TERMINAL=" "$CONFIG_FILE" 2>/dev/null; then
-            sed -i '' "s/^PREFERRED_TERMINAL=.*/PREFERRED_TERMINAL=\"$SELECTION\"/" "$CONFIG_FILE"
-        else
-            echo "PREFERRED_TERMINAL=\"$SELECTION\"" >> "$CONFIG_FILE"
-        fi
-    fi
+    config_set_value "PREFERRED_TERMINAL" "$SELECTION"
 
     if [[ "$SELECTION" == "$CURRENT" ]]; then
         notify "Terminal is already set to $SELECTION."
@@ -508,16 +490,7 @@ if [[ "$1" == "change_branch" ]]; then
     echo "⚙️ Switching to: $SELECTION..."
 
     # Update Configuration File
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        mkdir -p "$APP_DIR"
-        echo "UPDATE_BRANCH=\"$NEW_BRANCH\"" > "$CONFIG_FILE"
-    else
-        if grep -q "^UPDATE_BRANCH=" "$CONFIG_FILE" 2>/dev/null; then
-            sed -i '' "s/^UPDATE_BRANCH=.*/UPDATE_BRANCH=\"$NEW_BRANCH\"/" "$CONFIG_FILE"
-        else
-            echo "UPDATE_BRANCH=\"$NEW_BRANCH\"" >> "$CONFIG_FILE"
-        fi
-    fi
+    config_set_value "UPDATE_BRANCH" "$NEW_BRANCH"
 
     # Update URLs in memory immediately
     URL_PRIMARY_BASE="https://raw.githubusercontent.com/dogukannparlak/mac_software_manager/$NEW_BRANCH"
@@ -547,7 +520,7 @@ if [[ "$1" == "change_branch" ]]; then
     else
         echo "❌ Error: Could not install the $NEW_BRANCH version. Reverting config." >&2
         notify "Channel switch failed. Config reverted."
-        sed -i '' "s/^UPDATE_BRANCH=.*/UPDATE_BRANCH=\"$CURRENT\"/" "$CONFIG_FILE"
+        config_set_value "UPDATE_BRANCH" "$CURRENT"
         exit 1
     fi
     exit 0
@@ -676,16 +649,7 @@ if [[ "$1" == "toggle_mas" ]]; then
     fi
 
     # Update Config File
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        mkdir -p "$APP_DIR"
-        echo "MAS_ENABLED=\"$NEW_STATE\"" > "$CONFIG_FILE"
-    else
-        if grep -q "^MAS_ENABLED=" "$CONFIG_FILE" 2>/dev/null; then
-            sed -i '' "s/^MAS_ENABLED=.*/MAS_ENABLED=\"$NEW_STATE\"/" "$CONFIG_FILE"
-        else
-            echo "MAS_ENABLED=\"$NEW_STATE\"" >> "$CONFIG_FILE"
-        fi
-    fi
+    config_set_value "MAS_ENABLED" "$NEW_STATE"
 
     # App Store data is cached; rebuild it so the menu matches the new setting
     spawn_cache_refresh "force"
@@ -708,16 +672,7 @@ if [[ "$1" == "toggle_auto_install" ]]; then
         DETAIL="An Install option appears for apps with a direct DMG or ZIP download. Every install verifies the developer Team ID and Gatekeeper first, and restores the old version if anything fails."
     fi
 
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        mkdir -p "$APP_DIR"
-        echo "AUTO_INSTALL_APPS=\"$NEW_STATE\"" > "$CONFIG_FILE"
-    else
-        if grep -q "^AUTO_INSTALL_APPS=" "$CONFIG_FILE" 2>/dev/null; then
-            sed -i '' "s/^AUTO_INSTALL_APPS=.*/AUTO_INSTALL_APPS=\"$NEW_STATE\"/" "$CONFIG_FILE"
-        else
-            echo "AUTO_INSTALL_APPS=\"$NEW_STATE\"" >> "$CONFIG_FILE"
-        fi
-    fi
+    config_set_value "AUTO_INSTALL_APPS" "$NEW_STATE"
 
     osascript -e "display dialog \"$MSG\" & return & return & \"$DETAIL\" buttons {\"OK\"} default button \"OK\" with title \"App Installation\" with icon note giving up after 8"
     exit 0
@@ -737,16 +692,7 @@ if [[ "$1" == "toggle_cleanup" ]]; then
         DETAIL="'brew cleanup --prune=all' runs after each update."
     fi
 
-    if [[ ! -f "$CONFIG_FILE" ]]; then
-        mkdir -p "$APP_DIR"
-        echo "CLEANUP_ENABLED=\"$NEW_STATE\"" > "$CONFIG_FILE"
-    else
-        if grep -q "^CLEANUP_ENABLED=" "$CONFIG_FILE" 2>/dev/null; then
-            sed -i '' "s/^CLEANUP_ENABLED=.*/CLEANUP_ENABLED=\"$NEW_STATE\"/" "$CONFIG_FILE"
-        else
-            echo "CLEANUP_ENABLED=\"$NEW_STATE\"" >> "$CONFIG_FILE"
-        fi
-    fi
+    config_set_value "CLEANUP_ENABLED" "$NEW_STATE"
 
     osascript -e "display dialog \"$MSG\" & return & return & \"$DETAIL\" buttons {\"OK\"} default button \"OK\" with title \"Homebrew Cleanup\" with icon note giving up after 5"
     exit 0

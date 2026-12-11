@@ -528,3 +528,28 @@ launch_in_terminal_or_report() {
 
     return $rc
 }
+
+# Updates (or appends) a single KEY="value" setting in $CONFIG_FILE,
+# preserving mode 600 and handling leading whitespace on existing lines.
+config_set_value() {
+    local key="$1" value="$2"
+    mkdir -p "$APP_DIR"
+    if [[ ! -f "$CONFIG_FILE" ]]; then
+        print -r -- "${key}=\"${value}\"" > "$CONFIG_FILE"
+    elif grep -qE "^[[:space:]]*${key}=" "$CONFIG_FILE" 2>/dev/null; then
+        local tmp
+        tmp="$(mktemp "${CONFIG_FILE}.tmp.XXXXXX")" || return 1
+        awk -v k="$key" -v v="$value" '
+            BEGIN { replaced = 0 }
+            $0 ~ "^[[:space:]]*" k "=" {
+                if (!replaced) { print k "=\"" v "\""; replaced = 1 }
+                next
+            }
+            { print }
+            END { if (!replaced) print k "=\"" v "\"" }
+        ' "$CONFIG_FILE" > "$tmp" && mv -f "$tmp" "$CONFIG_FILE" || { rm -f "$tmp"; return 1; }
+    else
+        print -r -- "${key}=\"${value}\"" >> "$CONFIG_FILE"
+    fi
+    chmod 600 "$CONFIG_FILE" 2>/dev/null || true
+}

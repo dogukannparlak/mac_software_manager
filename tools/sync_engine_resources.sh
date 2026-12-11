@@ -38,6 +38,7 @@ ENGINE_FILES=(
     update_system.1h.sh
     lib/utils.sh
     lib/cache.sh
+    lib/progress.sh
     lib/ignored.sh
     lib/history.sh
     lib/selfupdate.sh

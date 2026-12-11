@@ -1469,7 +1469,7 @@ step config ok "Configuration written"
 echo "Fetching engine library..."
 step lib start "Installing the engine library"
 typeset -a LIB_NAMES
-LIB_NAMES=(utils cache ignored history selfupdate updaters selfupdate_apps app_install migrate run_modes)
+LIB_NAMES=(utils cache progress ignored history selfupdate updaters selfupdate_apps app_install migrate run_modes)
 
 mkdir -p "$APP_DIR/lib"
 LIB_INSTALL_FAILED=0

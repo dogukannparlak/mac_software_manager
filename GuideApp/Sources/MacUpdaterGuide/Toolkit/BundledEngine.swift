@@ -31,7 +31,7 @@ enum BundledEngine {
     /// any of them missing, so an incomplete bundle has to be detectable here
     /// rather than at the point a run fails.
     static let libraryNames = [
-        "utils", "cache", "ignored", "history", "selfupdate", "updaters",
+        "utils", "cache", "progress", "ignored", "history", "selfupdate", "updaters",
         "selfupdate_apps", "app_install", "migrate", "run_modes"
     ]
 
