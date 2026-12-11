@@ -7,6 +7,8 @@ struct UpdateDetailRow: View {
     @Environment(\.openURL) private var openURL
 
     let item: UpdateItem
+    var isSelected = false
+    var onToggleSelection: (() -> Void)?
 
     /// Up while this row's own cancel button is waiting on its confirmation -
     /// separate from the page-level one, which cancels the bulk run.
@@ -28,6 +30,16 @@ struct UpdateDetailRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
+                if let onToggleSelection, canUpdateHere {
+                    Button(action: onToggleSelection) {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            .font(.title3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(UIStrings.selectForUpdate[loc.language]))
+                }
+
                 iconView
 
                 VStack(alignment: .leading, spacing: 2) {

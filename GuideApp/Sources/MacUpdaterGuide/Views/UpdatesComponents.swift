@@ -55,6 +55,45 @@ struct SourceStatusStrip: View {
     }
 }
 
+/// Queue pause/resume bar shown while items or tools are waiting in queue.
+struct QueueControlCard: View {
+    @Environment(LocalizationStore.self) private var loc
+    @Environment(ToolkitController.self) private var toolkit
+
+    var body: some View {
+        Card {
+            HStack(spacing: 12) {
+                Image(systemName: toolkit.isQueuePaused ? "pause.circle.fill" : "clock.fill")
+                    .font(.title3)
+                    .foregroundStyle(toolkit.isQueuePaused ? .orange : .secondary)
+                Text(
+                    String(
+                        format: (toolkit.isQueuePaused
+                            ? UIStrings.queuePausedFormat
+                            : UIStrings.queueWaitingFormat)[loc.language],
+                        toolkit.totalQueuedCount
+                    )
+                )
+                .font(.callout.weight(.medium))
+                Spacer(minLength: 8)
+                if toolkit.isQueuePaused {
+                    Button(UIStrings.resumeQueue[loc.language]) {
+                        toolkit.resumeQueue()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                } else {
+                    Button(UIStrings.pauseQueue[loc.language]) {
+                        toolkit.pauseQueue()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+}
+
 /// Interactive repair sheet when a Homebrew cask upgrade fails because an
 /// unmanaged `.app` bundle already occupies the destination path.
 struct CaskConflictSheet: View {
@@ -113,6 +152,140 @@ struct CaskConflictSheet: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(22)
+        .frame(width: 520)
+    }
+}
+
+/// Pre-run summary of what a batch update (selected items or "Update Everything")
+/// will do, what will be skipped, and whether any package may ask for sudo.
+struct UpdateExecutionPlan: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let updatableItems: [UpdateItem]
+    let skippedItems: [UpdateItem]
+    let updatableOtherPackages: [OtherPackage]
+    let isBulkRun: Bool
+
+    var totalToUpdate: Int { updatableItems.count + updatableOtherPackages.count }
+    var mayRequirePrivilege: Bool { updatableItems.contains { $0.source == .cask } }
+
+    static func build(
+        items: [UpdateItem],
+        otherPackages: [OtherPackage] = [],
+        isBulkRun: Bool = false
+    ) -> UpdateExecutionPlan {
+        UpdateExecutionPlan(
+            updatableItems: items.filter(\.canUpdateInApp),
+            skippedItems: items.filter { !$0.canUpdateInApp },
+            updatableOtherPackages: otherPackages.filter(\.isUpdatable),
+            isBulkRun: isBulkRun
+        )
+    }
+}
+
+/// Pre-run preview sheet showing sources, version transitions, skipped items,
+/// and potential privilege/Terminal requirements before starting updates.
+struct UpdatePreviewSheet: View {
+    @Environment(LocalizationStore.self) private var loc
+    @Environment(\.dismiss) private var dismiss
+
+    let plan: UpdateExecutionPlan
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "checklist")
+                    .font(.title2)
+                    .foregroundStyle(Color.accentColor)
+                Text(UIStrings.previewTitle[loc.language])
+                    .font(.headline)
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if plan.totalToUpdate > 0 {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(format: UIStrings.previewWillUpdateFormat[loc.language], plan.totalToUpdate))
+                                .font(.subheadline.weight(.semibold))
+
+                            ForEach(plan.updatableItems) { item in
+                                HStack(spacing: 8) {
+                                    Image(systemName: item.source.symbol)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 16)
+                                    Text(item.name)
+                                        .font(.callout.weight(.medium))
+                                    Spacer(minLength: 8)
+                                    Text("\(item.currentVersion) → \(item.newVersion)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+
+                            ForEach(plan.updatableOtherPackages) { pkg in
+                                HStack(spacing: 8) {
+                                    Image(systemName: pkg.source.symbol)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 16)
+                                    Text(pkg.name)
+                                        .font(.callout.weight(.medium))
+                                    Spacer(minLength: 8)
+                                    Text("\(pkg.version) → \(pkg.latestVersion ?? "?")")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+
+                    if !plan.skippedItems.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(format: UIStrings.previewSkippedFormat[loc.language], plan.skippedItems.count))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            ForEach(plan.skippedItems) { item in
+                                HStack(spacing: 8) {
+                                    Image(systemName: item.source.symbol)
+                                        .foregroundStyle(.tertiary)
+                                        .frame(width: 16)
+                                    Text(item.name)
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                    Spacer(minLength: 8)
+                                    Text("\(item.currentVersion) → \(item.newVersion)")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 280)
+
+            if plan.mayRequirePrivilege {
+                Label(UIStrings.previewSudoNote[loc.language], systemImage: "lock.shield")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack {
+                Spacer(minLength: 0)
+                Button(UIStrings.cancel[loc.language], role: .cancel) {
+                    dismiss()
+                }
+                Button(String(format: UIStrings.previewStartFormat[loc.language], plan.totalToUpdate)) {
+                    dismiss()
+                    onConfirm()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(plan.totalToUpdate == 0)
             }
         }
         .padding(22)

@@ -70,6 +70,18 @@ extension ToolkitController {
         startNextQueuedTool()
     }
 
+    /// Starts updates for an explicit subset of pending items using the same
+    /// per-item queue and concurrency controls as single-row updates.
+    func updateSelected(_ items: [UpdateItem], otherPackages: [OtherPackage] = []) {
+        for item in items where item.canUpdateInApp {
+            updateSingle(item)
+        }
+        let updatableTools = otherPackages.filter(\.isUpdatable)
+        if !updatableTools.isEmpty {
+            updateTools(updatableTools)
+        }
+    }
+
     /// Clears a failed row's badge/error and immediately retries its update.
     func retryItem(_ item: UpdateItem) {
         statusClearTasks.removeValue(forKey: item.id)?.cancel()

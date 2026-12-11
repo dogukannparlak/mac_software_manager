@@ -83,6 +83,17 @@ enum UIStrings {
         "Versions you skip reappear automatically when a newer release arrives.",
         "Ertelediğiniz sürümler daha yeni bir sürüm yayınlandığında otomatik geri gelir."
     )
+    static let updateSelectedFormat = Localized("Update Selected (%d)", "Seçilenleri Güncelle (%d)")
+    static let clearSelection = Localized("Clear", "Temizle")
+    static let selectForUpdate = Localized("Select for update", "Güncelleme için seç")
+    static let previewTitle = Localized("Update Preview", "Güncelleme Önizlemesi")
+    static let previewWillUpdateFormat = Localized("Will update (%d)", "Güncellenecek (%d)")
+    static let previewSkippedFormat = Localized("Will be skipped (%d)", "Atlanacak (%d)")
+    static let previewSudoNote = Localized(
+        "Some Homebrew casks may request administrator privileges or open a Terminal window during upgrade.",
+        "Bazı Homebrew cask paketleri yükseltme sırasında yönetici parolası veya Terminal penceresi isteyebilir."
+    )
+    static let previewStartFormat = Localized("Start Updates (%d)", "Güncellemeleri Başlat (%d)")
     static let refreshNow = Localized("Refresh Now", "Şimdi Yenile")
     static let openGuide = Localized("Open App", "Uygulamayı Aç")
     static let settings = Localized("Settings…", "Ayarlar…")

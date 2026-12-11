@@ -27,6 +27,8 @@ struct UpdatesView: View {
     @State private var appSourceFilter: InstallSource?
     @State private var cliFilter: UpdateToolFilter?
     @State private var showCancelConfirmation = false
+    @State private var selectedItemIDs: Set<String> = []
+    @State private var previewPlan: UpdateExecutionPlan?
 
     /// `snapshot.items` plus anything still showing a transient per-row
     /// result. A successful single-item update drops the item from the real
@@ -70,36 +72,7 @@ struct UpdatesView: View {
                 }
 
                 if toolkit.hasQueuedWork || toolkit.isQueuePaused {
-                    Card {
-                        HStack(spacing: 12) {
-                            Image(systemName: toolkit.isQueuePaused ? "pause.circle.fill" : "clock.fill")
-                                .font(.title3)
-                                .foregroundStyle(toolkit.isQueuePaused ? .orange : .secondary)
-                            Text(
-                                String(
-                                    format: (toolkit.isQueuePaused
-                                        ? UIStrings.queuePausedFormat
-                                        : UIStrings.queueWaitingFormat)[loc.language],
-                                    toolkit.totalQueuedCount
-                                )
-                            )
-                            .font(.callout.weight(.medium))
-                            Spacer(minLength: 8)
-                            if toolkit.isQueuePaused {
-                                Button(UIStrings.resumeQueue[loc.language]) {
-                                    toolkit.resumeQueue()
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.small)
-                            } else {
-                                Button(UIStrings.pauseQueue[loc.language]) {
-                                    toolkit.pauseQueue()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        }
-                    }
+                    QueueControlCard()
                 }
 
                 // The toolkit updates itself; say so here rather than burying it
@@ -251,6 +224,20 @@ struct UpdatesView: View {
         ) { conflict in
             CaskConflictSheet(conflict: conflict)
         }
+        .sheet(item: $previewPlan) { plan in
+            UpdatePreviewSheet(plan: plan) {
+                if plan.isBulkRun {
+                    toolkit.updateEverything(otherPackages: plan.updatableOtherPackages)
+                } else {
+                    toolkit.updateSelected(plan.updatableItems, otherPackages: plan.updatableOtherPackages)
+                    selectedItemIDs.removeAll()
+                }
+            }
+        }
+        .onChange(of: toolkit.snapshot.items) { _, newItems in
+            let validIDs = Set(newItems.map(\.id))
+            selectedItemIDs.formIntersection(validIDs)
+        }
     }
 
     private var header: some View {
@@ -283,15 +270,40 @@ struct UpdatesView: View {
 
             Spacer(minLength: 0)
 
-            if toolkit.canUpdateEverything(otherPackages: otherUpdates) {
-                Button {
-                    toolkit.updateEverything(otherPackages: otherUpdates)
-                } label: {
-                    Label(UIStrings.updateEverything[loc.language], systemImage: "arrow.triangle.2.circlepath")
+            HStack(spacing: 8) {
+                let selectedItems = toolkit.snapshot.items.filter { selectedItemIDs.contains($0.id) }
+                if !selectedItems.isEmpty {
+                    Button(UIStrings.clearSelection[loc.language]) {
+                        selectedItemIDs.removeAll()
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+
+                    Button {
+                        previewPlan = UpdateExecutionPlan.build(items: selectedItems)
+                    } label: {
+                        Label(
+                            String(format: UIStrings.updateSelectedFormat[loc.language], selectedItems.count),
+                            systemImage: "checkmark.circle"
+                        )
+                    }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(toolkit.hasActiveBulkRun)
+                } else if toolkit.canUpdateEverything(otherPackages: otherUpdates) {
+                    Button {
+                        previewPlan = UpdateExecutionPlan.build(
+                            items: toolkit.snapshot.items,
+                            otherPackages: otherUpdates,
+                            isBulkRun: true
+                        )
+                    } label: {
+                        Label(UIStrings.updateEverything[loc.language], systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(toolkit.hasActiveBulkRun)
                 }
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .disabled(toolkit.hasActiveBulkRun)
             }
         }
     }
@@ -453,7 +465,17 @@ extension UpdatesView {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if index > 0 { Divider().padding(.vertical, 2) }
-                        UpdateDetailRow(item: item)
+                        UpdateDetailRow(
+                            item: item,
+                            isSelected: selectedItemIDs.contains(item.id),
+                            onToggleSelection: {
+                                if selectedItemIDs.contains(item.id) {
+                                    selectedItemIDs.remove(item.id)
+                                } else {
+                                    selectedItemIDs.insert(item.id)
+                                }
+                            }
+                        )
                     }
                 }
             }

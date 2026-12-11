@@ -76,4 +76,28 @@ final class QueueControlTests: XCTestCase {
         XCTAssertTrue(list.isSnoozed(type: "mas", id: "497799835", version: "16.0"))
         XCTAssertFalse(list.isSnoozed(type: "mas", id: "497799835", version: "16.1"))
     }
+
+    func testUpdateExecutionPlanSplitsUpdatableSkippedAndPrivilegeHint() {
+        let cask = UpdateItem(
+            id: "cask:raycast",
+            source: .cask,
+            name: "raycast",
+            currentVersion: "1.0",
+            newVersion: "1.1",
+            link: nil
+        )
+        let manual = UpdateItem(
+            id: "manual:123",
+            source: .manual,
+            name: "Pages",
+            currentVersion: "14.0",
+            newVersion: "14.1",
+            link: nil
+        )
+        let plan = UpdateExecutionPlan.build(items: [cask, manual])
+        XCTAssertEqual(plan.updatableItems, [cask])
+        XCTAssertEqual(plan.skippedItems, [manual])
+        XCTAssertEqual(plan.totalToUpdate, 1)
+        XCTAssertTrue(plan.mayRequirePrivilege)
+    }
 }
