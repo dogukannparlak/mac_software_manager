@@ -40,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inventory scans cannot overwrite newer results.
 - Other package sources count toward the CLI Tools tab and its filters.
   Filter selection and icon-only update actions have VoiceOver labels.
+- Homebrew apps named unlike their cask (e.g. Docker / `docker-desktop`) are
+  matched from Homebrew's own Caskroom metadata records instead of relying
+  only on name guesses, both in the app and in the engine.
 
 ## [1.7.1] - 2026-11-11
 
