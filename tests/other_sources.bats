@@ -208,6 +208,24 @@ stub_registry() {
     [ "$output" = "end" ]
 }
 
+@test "tools without a registry lookup do not count as network failures" {
+    local cache="$TEST_HOME/Library/Application Support/MacSoftwareUpdater/cache"
+    mkdir -p "$cache"
+    printf '%s\n' 'local|deno|1.0|/x/deno' 'local|rustup|1.0|/x/rustup' \
+        'local|bun|1.0|/x/bun' 'pipx|ruff|1.0|' > "$cache/other_packages"
+
+    run run_zsh_snippet '
+        OTHER_SOURCES_LIST=local,pipx
+        json_url_value() {
+            [[ "$1" == */ruff/json ]] || return 1
+            print 2.0
+        }
+        collect_other_outdated
+    '
+    [ "$status" -eq 0 ]
+    [ "$output" = "pipx|ruff|1.0|2.0" ]
+}
+
 @test "run tool updates claude with its own 'update' command, from the scanned file" {
     local fake="$BATS_TEST_TMPDIR/claude-bin"
     printf '#!/bin/sh\necho "claude $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$fake"

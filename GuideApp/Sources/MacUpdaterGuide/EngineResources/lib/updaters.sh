@@ -699,7 +699,13 @@ collect_other_outdated() {
         source="${f[1]}"; name="${f[2]}"; current="${f[3]#v}"
         case "$source" in
             pipx|uv|cargo) ;;
-            local) local_tool_is_updatable "$name" || continue ;;
+            local)
+                # Some self-updating tools have no registry lookup above.
+                case "$name" in
+                    claude|uv|bun) ;;
+                    *) continue ;;
+                esac
+                ;;
             *) continue ;;
         esac
         other_source_enabled "$source" || continue
