@@ -68,4 +68,12 @@ final class QueueControlTests: XCTestCase {
             ToolkitController.ActionFailure.Reason.conflictingAppPath(in: "Error: Failure while executing brew")
         )
     }
+
+    func testSnoozedVersionListHidesOnlyMatchingVersion() {
+        let list = SnoozedVersionList.parse(text: "cask|raycast|1.80.0|Raycast\nmas|497799835|16.0|Xcode\n")
+        XCTAssertTrue(list.isSnoozed(type: "cask", id: "raycast", version: "1.80.0"))
+        XCTAssertFalse(list.isSnoozed(type: "cask", id: "raycast", version: "1.81.0"))
+        XCTAssertTrue(list.isSnoozed(type: "mas", id: "497799835", version: "16.0"))
+        XCTAssertFalse(list.isSnoozed(type: "mas", id: "497799835", version: "16.1"))
+    }
 }

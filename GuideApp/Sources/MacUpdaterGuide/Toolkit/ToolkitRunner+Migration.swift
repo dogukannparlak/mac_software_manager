@@ -270,6 +270,20 @@ extension ToolkitController {
         cancelItemUpdate(Self.migrationItemPrefix + candidate.token)
     }
 
+    /// Hide only this specific pending version; newer versions reappear automatically.
+    func snoozeVersion(for item: UpdateItem) {
+        let (type, identifier) = SnoozedVersionList.key(for: item)
+        SnoozedVersionList.add(type: type, id: identifier, version: item.newVersion, name: item.name)
+        ignoreRevision &+= 1
+        reload()
+    }
+
+    func unsnoozeVersion(type: String, id: String) {
+        SnoozedVersionList.remove(type: type, id: id)
+        ignoreRevision &+= 1
+        reload()
+    }
+
     /// Hide something from the update list.
     func ignore(type: String, id: String, name: String) {
         guard let script = scriptURL else {

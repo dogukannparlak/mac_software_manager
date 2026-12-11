@@ -85,6 +85,9 @@ struct UpdateDetailRow: View {
                     }
                     if let ignoreType {
                         Divider()
+                        Button(String(format: UIStrings.snoozeThisVersionFormat[loc.language], item.newVersion)) {
+                            toolkit.snoozeVersion(for: item)
+                        }
                         Button(UIStrings.ignoreThis[loc.language]) {
                             toolkit.ignore(type: ignoreType, id: ignoreIdentifier, name: item.name)
                         }

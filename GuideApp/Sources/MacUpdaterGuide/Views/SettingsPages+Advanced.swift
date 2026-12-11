@@ -8,6 +8,7 @@ struct IgnoredAppsPage: View {
     @Environment(ToolkitController.self) private var toolkit
 
     @State private var entries: [IgnoreList.Entry] = []
+    @State private var snoozedEntries: [SnoozedVersionList.Entry] = []
 
     var body: some View {
         SettingsPage(
@@ -57,12 +58,55 @@ struct IgnoredAppsPage: View {
                     }
                 }
             }
+
+            Card {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(UIStrings.snoozedVersionsTitle[loc.language])
+                        .font(.headline)
+
+                    if snoozedEntries.isEmpty {
+                        Text(UIStrings.noSnoozedVersions[loc.language])
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(snoozedEntries.enumerated()), id: \.offset) { index, entry in
+                                if index > 0 { Divider().padding(.vertical, 2) }
+                                HStack(spacing: 12) {
+                                    Image(systemName: symbol(for: entry.type))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 20)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(entry.name)
+                                            .font(.body.weight(.medium))
+                                        Text("\(sourceLabel(for: entry.type)[loc.language]) · v\(entry.version)")
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+
+                                    Spacer(minLength: 8)
+
+                                    Button(UIStrings.restore[loc.language]) {
+                                        toolkit.unsnoozeVersion(type: entry.type, id: entry.id)
+                                        reload()
+                                    }
+                                    .controlSize(.small)
+                                }
+                                .padding(.vertical, 5)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .task { reload() }
     }
 
     private func reload() {
         entries = IgnoreList.load().entries
+        snoozedEntries = SnoozedVersionList.load().entries
     }
 
     private func symbol(for type: String) -> String {

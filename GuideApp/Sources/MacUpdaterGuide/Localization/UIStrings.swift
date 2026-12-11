@@ -74,6 +74,15 @@ enum UIStrings {
         "Moves the existing app to a safe backup folder first and restores it automatically if reinstall fails.",
         "Mevcut uygulamayı önce güvenli yedek klasörüne taşır; yeniden kurulum başarısız olursa otomatik geri yükler."
     )
+    static let snoozeThisVersionFormat = Localized(
+        "Skip version %@",
+        "%@ sürümünü ertele"
+    )
+    static let snoozedVersionsTitle = Localized("Skipped versions", "Ertelenmiş sürümler")
+    static let noSnoozedVersions = Localized(
+        "Versions you skip reappear automatically when a newer release arrives.",
+        "Ertelediğiniz sürümler daha yeni bir sürüm yayınlandığında otomatik geri gelir."
+    )
     static let refreshNow = Localized("Refresh Now", "Şimdi Yenile")
     static let openGuide = Localized("Open App", "Uygulamayı Aç")
     static let settings = Localized("Settings…", "Ayarlar…")

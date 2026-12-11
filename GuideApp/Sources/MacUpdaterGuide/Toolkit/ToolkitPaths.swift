@@ -44,6 +44,7 @@ enum ToolkitPaths {
 
     static var settingsFile: URL { supportDirectory.appending(path: "settings.conf") }
     static var ignoredFile: URL { supportDirectory.appending(path: "ignored_apps.conf") }
+    static var snoozedVersionsFile: URL { supportDirectory.appending(path: "snoozed_versions.conf") }
     static var trackedAppsFile: URL { supportDirectory.appending(path: "tracked_apps.conf") }
     static var tokenMapFile: URL { supportDirectory.appending(path: "app_token_map.conf") }
     static var historyFile: URL { supportDirectory.appending(path: "update_history.log") }

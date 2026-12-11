@@ -193,11 +193,13 @@ struct UpdateSnapshot: Equatable, Sendable {
         )
 
         let ignored = IgnoreList.load()
+        let snoozed = SnoozedVersionList.load()
 
         snapshot.items += homebrewItems(ignoring: ignored)
         snapshot.items += appStoreItems(ignoring: ignored)
         snapshot.items += manualItems(ignoring: ignored)
         snapshot.items += selfUpdatingItems(ignoring: ignored)
+        snapshot.items.removeAll { snoozed.isSnoozed(item: $0) }
 
         let leaves = Set(contents(of: "brew_leaves"))
         let hasLeavesData = !leaves.isEmpty
