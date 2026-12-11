@@ -185,10 +185,6 @@ login item, and prints machine-readable
 Homebrew: a Mac without it exits **3** with a single line saying so. Exit codes
 are `0` success, `2` bad usage, `3` no Homebrew, `1` anything else.
 
-`setup_mac.sh` installs the engine into
-`~/Library/Application Support/MacSoftwareUpdater/`, which is where the app
-looks for an installed copy.
-
 During setup it asks for a **Codeberg username** for a backup mirror. Leave it
 blank to skip: downloads still work and are verified against GitHub alone, and
 the menu says so rather than silently downgrading the guarantee. See
@@ -404,6 +400,7 @@ the subcommands below; anything else prints the usage banner and exits **2**.
 | `run single <args>` | Update one item, headless. No exclusive lock — the app enforces its own concurrency limit. |
 | `run install <args>` | Install one app's update from its DMG/ZIP. No exclusive lock. |
 | `run migrate <app> <token> [adopt\|replace\|dry]` | Hand one app over to Homebrew. No exclusive lock. |
+| `run tool <source> <name>` | Update one npm/pipx/uv/cargo/go or standalone tool, headless, only if the last scan listed it. No exclusive lock. |
 | `refresh_cache [auto\|force]` | `auto` (the default) refreshes only the stale tiers; `force` (or `all`) refreshes everything. Non-blocking — exits if a refresh is already running. |
 | `check_updates` | Manual self-update check (terminal installs only). |
 | `brew_update` | `brew update` only: pulls the latest Homebrew and tap metadata without upgrading anything. Takes the same lock a run does. |
@@ -449,7 +446,7 @@ All in `~/Library/Application Support/MacSoftwareUpdater/`.
 | `cache/` | Cached update data plus the engine contract file. Safe to delete; rebuilt automatically. |
 | `notifications/` | One-shot notification requests the engine drops for the app to pick up. Events, not TTL state. |
 | `results/` | One file per single-item run, holding that run's outcome. |
-| `lib/` | The eleven engine modules, downloaded and verified as one atomic set. |
+| `lib/` | The ten engine modules, downloaded and verified as one atomic set. |
 
 `update_history.log` sits alongside them and holds the history the app shows.
 
@@ -645,8 +642,8 @@ results rather than guessing from an exit code.
 The workflow lives in its own documents rather than here, so there is one copy
 of each rule to keep current. [CONTRIBUTING.md](CONTRIBUTING.md) is the whole of
 it: installing your working tree with `--local`, running both test suites, the
-version and checksum rule, what CI's four jobs check, and the four places a
-cache-format change has to reach. Pull requests go against `main`.
+version, `EngineResources` sync, and checksum rule, what CI's four jobs check,
+and the places a cache-format change has to reach. Pull requests go against `main`.
 
 * **[CONTRIBUTING.md](CONTRIBUTING.md)** — setup, tests, shell style, the
   version/checksum rule, CI, branches and pull requests.

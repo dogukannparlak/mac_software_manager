@@ -136,10 +136,6 @@ denemede açmayı reddeder. Ya:
 
 Yalnızca bir kez.
 
-> 1.6.0 release'i bu satırlar yazılırken hâlâ **taslak** durumda, dolayısıyla
-> varlıkları henüz herkese açık olarak indirilebilir değil. Yayımlanana kadar
-> uygulamayı kaynaktan derleyin — bkz. [Geliştirme](#geliştirme).
-
 ### 2. Motor ve geçiş sihirbazı
 
 **Uygulamadan: yapılacak bir şey yok.** `MacUpdaterGuide.app` motorun tamamını
@@ -187,10 +183,6 @@ eklemez ve normal çıktısının yanında makine tarafından okunabilir
 `STEP|<id>|<durum>|<metin>` satırları basar. Homebrew'u asla kurmaz: kurulu
 olmayan bir Mac'te tek satır sebep basıp **3** ile çıkar. Çıkış kodları: `0`
 başarı, `2` hatalı kullanım, `3` Homebrew yok, `1` diğer.
-
-`setup_mac.sh` motoru
-`~/Library/Application Support/MacSoftwareUpdater/` altına kurar; uygulamanın
-kurulu bir kopya için baktığı yer burasıdır.
 
 Kurulum sırasında yedek mirror için bir **Codeberg kullanıcı adı** sorar. Atlamak
 için boş bırakın: indirmeler yine çalışır ve yalnızca GitHub'a karşı doğrulanır;
@@ -420,6 +412,7 @@ basıp **2** ile çıkar.
 | `run single <args>` | Tek bir ögeyi başsız günceller. Özel kilit almaz — eşzamanlılık sınırını uygulama kendi tarafında uygular. |
 | `run install <args>` | Bir uygulamanın güncellemesini DMG/ZIP'inden kurar. Özel kilit almaz. |
 | `run migrate <app> <token> [adopt\|replace\|dry]` | Tek bir uygulamayı Homebrew'a devreder. Özel kilit almaz. |
+| `run tool <source> <name>` | Tek bir npm/pipx/uv/cargo/go ya da bağımsız aracı başsız günceller; yalnızca son tarama onu listelediyse. Özel kilit almaz. |
 | `refresh_cache [auto\|force]` | `auto` (varsayılan) yalnızca bayatlamış katmanları tazeler; `force` (ya da `all`) her şeyi tazeler. Engellemez — zaten bir tazeleme sürüyorsa çıkar. |
 | `check_updates` | Elle self-update denetimi (yalnızca terminal kurulumlarında). |
 | `brew_update` | Yalnızca `brew update`: hiçbir şeyi yükseltmeden en güncel Homebrew ve tap üstverisini çeker. Bir çalışmayla aynı kilidi alır. |
@@ -446,10 +439,9 @@ basıp **2** ile çıkar.
 tamamını (betik ve her `lib/*.sh`, tek bir küme olarak doğrulanarak) kurar.
 Yalnızca terminalden kurulan motor için geçerlidir: uygulamanın içindeki motorun
 kendi kanalı yoktur, uygulamayla birlikte gelir. Ayar var ve çalışıyor, ancak
-**`develop` branch'i şu an yayımda değil** — `origin` üzerinde yalnızca `main` ve
-`feature/debug-page` var — dolayısıyla bugün Beta seçmek self-update'i var
-olmayan bir branch'e yöneltir. Bir `develop` branch'i duyurulana kadar Stable'da
-kalın.
+**`develop` branch'i şu an yayımda değil** — `origin` üzerinde `develop` dalı
+yok — dolayısıyla bugün Beta seçmek self-update'i var olmayan bir branch'e
+yöneltir. Bir `develop` branch'i duyurulana kadar Stable'da kalın.
 
 ## Yapılandırma dosyaları
 
@@ -465,7 +457,7 @@ Hepsi `~/Library/Application Support/MacSoftwareUpdater/` altında.
 | `cache/` | Önbelleğe alınmış güncelleme verisi ve motor sözleşmesi dosyası. Silmek güvenlidir; otomatik yeniden oluşturulur. |
 | `notifications/` | Motorun uygulamanın alması için bıraktığı tek seferlik bildirim istekleri. TTL'li durum değil, olay. |
 | `results/` | Tek öge çalıştırması başına bir dosya; o çalıştırmanın sonucunu tutar. |
-| `lib/` | On bir motor modülü; tek bir atomik küme olarak indirilir ve doğrulanır. |
+| `lib/` | On motor modülü; tek bir atomik küme olarak indirilir ve doğrulanır. |
 
 `update_history.log` da bunların yanında durur ve uygulamanın gösterdiği geçmişi
 tutar.
@@ -668,9 +660,9 @@ tahmin yürütmek yerine adım adım sonuç bildirebilir.
 Akış, tek bir kural kopyasını güncel tutmak için burada değil kendi
 belgelerinde duruyor. [CONTRIBUTING.md](CONTRIBUTING.md) (İngilizce) bunun
 tamamıdır: çalışma kopyanızı `--local` ile kurmak, iki test takımını da
-çalıştırmak, sürüm ve checksum kuralı, CI'nın dört işinin ne denetlediği ve bir
-cache biçimi değişikliğinin ulaşması gereken dört yer. Pull request'ler `main`
-dalına gönderilir.
+çalıştırmak, sürüm, `EngineResources` eşitlemesi ve checksum kuralı, CI'nın dört
+işinin ne denetlediği ve bir cache biçimi değişikliğinin ulaşması gereken yerler.
+Pull request'ler `main` dalına gönderilir.
 
 * **[CONTRIBUTING.md](CONTRIBUTING.md)** — kurulum, testler, kabuk stili,
   sürüm/checksum kuralı, CI, dallar ve pull request'ler.
