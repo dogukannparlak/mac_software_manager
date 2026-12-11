@@ -63,7 +63,10 @@ struct UpdateHistory: Sendable {
         guard let text = try? String(contentsOf: ToolkitPaths.historyFile, encoding: .utf8) else {
             return UpdateHistory()
         }
+        return parse(raw: text)
+    }
 
+    static func parse(raw text: String) -> UpdateHistory {
         var result: [HistoryEntry] = []
 
         for (offset, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: true).enumerated() {

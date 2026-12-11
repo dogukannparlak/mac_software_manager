@@ -166,4 +166,43 @@ final class ToolkitRunnerRunTests: XCTestCase {
         XCTAssertTrue(toolkit.updatingOtherPackageIDs.isEmpty)
         XCTAssertNil(toolkit.lastFailure)
     }
+
+    @MainActor
+    func testCanUpdateEverythingRespectsRunModeAndUpdatability() {
+        let prefs = AppPreferences()
+        let toolkit = ToolkitController(preferences: prefs)
+        toolkit.snapshot = UpdateSnapshot()
+        let npmUpdate = OtherPackage(source: .npm, name: "eslint", version: "8.0", location: nil, latestVersion: "9.0")
+        let pkgUpdate = OtherPackage(source: .pkg, name: "driver", version: "1.0", location: nil, latestVersion: "2.0")
+
+        prefs.runUpdatesInTerminal = false
+        XCTAssertTrue(toolkit.canUpdateEverything(otherPackages: [npmUpdate]))
+        XCTAssertFalse(toolkit.canUpdateEverything(otherPackages: [pkgUpdate]))
+
+        prefs.runUpdatesInTerminal = true
+        XCTAssertFalse(toolkit.canUpdateEverything(otherPackages: [npmUpdate]))
+    }
+
+    @MainActor
+    func testCancelQueuedItemRemovesItFromQueueAndClearsStatus() {
+        let toolkit = ToolkitController(preferences: AppPreferences())
+        let item = UpdateItem(
+            id: "brew:jq",
+            source: .formula,
+            name: "jq",
+            currentVersion: "1.6",
+            newVersion: "1.7",
+            link: nil
+        )
+        toolkit.itemStatuses[item.id] = .queued
+        toolkit.queuedItemIDs = [item.id]
+        toolkit.queuedLaunchers[item.id] = { }
+
+        XCTAssertTrue(toolkit.canCancelItem(item.id))
+        toolkit.cancelItemUpdate(item.id)
+
+        XCTAssertTrue(toolkit.queuedItemIDs.isEmpty)
+        XCTAssertNil(toolkit.queuedLaunchers[item.id])
+        XCTAssertNil(toolkit.itemStatuses[item.id])
+    }
 }
