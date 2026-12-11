@@ -63,6 +63,10 @@ struct GeneralSettingsPage: View {
             title: UIStrings.tabGeneral[loc.language],
             subtitle: UIStrings.generalIntro[loc.language]
         ) {
+            if let error = settings.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             Card {
                 Form {
                     Picker(UIStrings.language[loc.language], selection: $localization.language) {
@@ -207,6 +211,10 @@ struct UpdateSettingsPage: View {
             title: UIStrings.tabUpdates[loc.language],
             subtitle: UIStrings.updatesIntro[loc.language]
         ) {
+            if let error = settings.lastError {
+                Label(error, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             Card {
                 VStack(alignment: .leading, spacing: 12) {
                     settingToggle(
@@ -563,36 +571,28 @@ struct AdvancedSettingsPage: View {
     }
 
     private func measureCache() {
-        let path = ToolkitPaths.cacheDirectory.path(percentEncoded: false)
-        guard let files = try? FileManager.default.contentsOfDirectory(atPath: path) else {
-            cacheSize = "—"
-            return
-        }
+        guard let enumerator = FileManager.default.enumerator(
+            at: ToolkitPaths.cacheDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+        ) else { cacheSize = "—"; return }
         var total = 0
-        for file in files {
-            let attributes = try? FileManager.default.attributesOfItem(atPath: "\(path)/\(file)")
-            total += (attributes?[.size] as? Int) ?? 0
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true { total += values?.fileSize ?? 0 }
         }
         cacheSize = ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
     }
 
-    /// Empties the cache but keeps the directory.
-    ///
-    /// Removing the directory itself left the app with nothing to read until
-    /// something recreated it, and a refresh interrupted at the wrong moment
-    /// meant the menu stayed empty with no clue why.
     private func clearCache() {
         let directory = ToolkitPaths.cacheDirectory
         let fileManager = FileManager.default
-
         if let files = try? fileManager.contentsOfDirectory(atPath: directory.path(percentEncoded: false)) {
-            for file in files {
+            for file in files where !(file == "progress-runs" && toolkit.isUpdating) {
                 try? fileManager.removeItem(at: directory.appending(path: file))
             }
         } else {
             try? fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-
         didResetCache = true
         measureCache()
         toolkit.refresh(force: true)
@@ -655,8 +655,8 @@ struct AboutPage: View {
                     }
 
                     Button {
-                        toolkit.checkToolkitUpdate()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        Task {
+                            await toolkit.checkToolkitUpdate()
                             updatePending = toolkit.toolkitUpdatePending
                         }
                     } label: {

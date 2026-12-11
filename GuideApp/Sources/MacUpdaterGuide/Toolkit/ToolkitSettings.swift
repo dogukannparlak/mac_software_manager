@@ -93,9 +93,16 @@ final class ToolkitSettings {
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
 
             guard let separator = line.firstIndex(of: "=") else { continue }
-            let key = String(line[line.startIndex..<separator])
-            var value = String(line[line.index(after: separator)...])
-            value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            let key = String(line[line.startIndex..<separator]).trimmingCharacters(in: .whitespaces)
+            var value = String(line[line.index(after: separator)...]).trimmingCharacters(in: .whitespaces)
+            if value.hasPrefix("\""), let closing = value.dropFirst().firstIndex(of: "\"") {
+                value = String(value[value.index(after: value.startIndex)..<closing])
+            } else {
+                if let comment = value.firstIndex(of: "#") {
+                    value = String(value[..<comment]).trimmingCharacters(in: .whitespaces)
+                }
+                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
 
             apply(key: key, value: value)
         }

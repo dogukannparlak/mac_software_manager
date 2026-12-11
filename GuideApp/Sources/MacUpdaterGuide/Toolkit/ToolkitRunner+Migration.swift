@@ -300,13 +300,11 @@ extension ToolkitController {
     }
 
     /// Ask the toolkit whether a newer version of itself is available.
-    func checkToolkitUpdate() {
+    func checkToolkitUpdate() async {
         guard let script = scriptURL else { return report(.toolkitUpdateCheck, .toolkitMissing) }
-        Task {
-            let outcome = await Self.run(script: script, arguments: ["check_updates"])
-            if !outcome.succeeded {
-                await MainActor.run { self.report(.toolkitUpdateCheck, .from(outcome)) }
-            }
+        let outcome = await Self.run(script: script, arguments: ["check_updates"])
+        if !outcome.succeeded {
+            self.report(.toolkitUpdateCheck, .from(outcome))
         }
     }
 

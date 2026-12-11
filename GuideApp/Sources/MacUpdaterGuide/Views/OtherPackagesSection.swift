@@ -91,7 +91,9 @@ private struct OtherPackageRow: View {
             return "\(app) · \(UIStrings.partOfApp[loc.language])"
         case .local, .pkg, .go:
             return (location as NSString).abbreviatingWithTildeInPath
-        case .npm, .pipx, .uv, .cargo:
+        case .cargo:
+            return package.isUpdatable ? nil : location
+        case .npm, .pipx, .uv:
             return nil
         }
     }

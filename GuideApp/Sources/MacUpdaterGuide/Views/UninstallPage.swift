@@ -330,6 +330,12 @@ struct UninstallPage: View {
         }
 
         let steps = UninstallStep.allCases.filter { selection.contains($0) }
+        var combinedResults: [UninstallStepResult] = []
+        if turnOffLoginItem, dryRun {
+            combinedResults.append(
+                UninstallStepResult(step: .loginItem, outcome: .dryRun, detail: "SMAppService")
+            )
+        }
         let outcome = await UninstallPlan.run(
             script: script,
             appBundle: appBundle,
@@ -337,7 +343,7 @@ struct UninstallPage: View {
             dryRun: dryRun
         )
 
-        results = outcome.results
+        results = combinedResults + outcome.results
         if let scriptFailure = outcome.failure {
             failure = [failure, scriptFailure].compactMap { $0 }.joined(separator: "\n")
         }
@@ -373,7 +379,9 @@ struct UninstallPage: View {
     /// things it knows it owns - its bundle and its preferences.
     private func removeAppOnly() {
         failure = nil
-        LaunchAtLogin.set(false)
+        if let loginError = LaunchAtLogin.set(false) {
+            failure = loginError
+        }
 
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)

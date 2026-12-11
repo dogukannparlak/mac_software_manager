@@ -131,10 +131,18 @@ final class DebugLocalizationAudit {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
 
-    static let sourceFiles: [URL] = [
-        sourceRoot.appending(path: "Localization/UIStrings.swift"),
-        sourceRoot.appending(path: "Content/GuideContent.swift")
-    ]
+    static var sourceFiles: [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: sourceRoot,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+        var files: [URL] = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            files.append(url)
+        }
+        return files.sorted { $0.path < $1.path }
+    }
 
     // MARK: - Parsing
 
