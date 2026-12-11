@@ -113,21 +113,12 @@ final class ToolkitSettings {
     /// real, non-injectable file location - see the doc comment on
     /// ProcessOutcome (ToolkitRunner.swift) for the same pattern.
     func apply(key: String, value: String) {
+        if applyToggle(key: key, value: value) { return }
         switch key {
         case "PREFERRED_TERMINAL":
             if let terminal = TerminalApp(rawValue: value) { preferredTerminal = terminal }
-        case "MAS_ENABLED":
-            masEnabled = (value == "1")
         case "UPDATE_BRANCH":
             if let parsed = UpdateChannel(rawValue: value) { channel = parsed }
-        case "AUTOSTART":
-            autostart = (value == "1")
-        case "CLEANUP_ENABLED":
-            cleanupEnabled = (value == "1")
-        case "AUTO_INSTALL_APPS":
-            autoInstallApps = (value == "1")
-        case "OTHER_SOURCES_ENABLED":
-            otherSourcesEnabled = (value == "1")
         case "OTHER_SOURCES_LIST":
             let parsed = Set(value.split(separator: ",").compactMap { PackageSource(rawValue: String($0)) })
             otherSourceList = parsed.isEmpty ? Set(PackageSource.allCases) : parsed
@@ -136,6 +127,18 @@ final class ToolkitSettings {
         default:
             break
         }
+    }
+
+    private func applyToggle(key: String, value: String) -> Bool {
+        switch key {
+        case "MAS_ENABLED": masEnabled = (value == "1")
+        case "AUTOSTART": autostart = (value == "1")
+        case "CLEANUP_ENABLED": cleanupEnabled = (value == "1")
+        case "AUTO_INSTALL_APPS": autoInstallApps = (value == "1")
+        case "OTHER_SOURCES_ENABLED": otherSourcesEnabled = (value == "1")
+        default: return false
+        }
+        return true
     }
 
     // MARK: - Saving

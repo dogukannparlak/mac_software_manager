@@ -1,5 +1,5 @@
-import XCTest
 @testable import MacUpdaterGuide
+import XCTest
 
 final class UpdateHistoryAndSettingsTests: XCTestCase {
 

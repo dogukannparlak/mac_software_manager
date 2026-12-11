@@ -141,8 +141,8 @@ struct UpdateProgress: Equatable, Sendable {
     /// started writing yet. Distinct from `index`/`total` on purpose: those
     /// already carry batch position for `brew-upgrade`/`mas-upgrade`, and a
     /// single-item run has no batch to report.
-    var bytesDone: Int64? = nil
-    var bytesTotal: Int64? = nil
+    var bytesDone: Int64?
+    var bytesTotal: Int64?
     /// When the line this was read from was last written, straight off the
     /// file's modification date. `ProgressWatch` needs it to tell an entry
     /// *this* run just wrote from one an earlier run left behind - reading a

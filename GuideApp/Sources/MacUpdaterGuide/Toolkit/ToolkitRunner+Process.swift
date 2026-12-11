@@ -347,8 +347,8 @@ final class StderrDrain: @unchecked Sendable {
         _ = done.wait(timeout: .now() + timeout)
         lock.lock()
         defer { lock.unlock() }
-        let text = String(decoding: buffer, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = String(bytes: buffer, encoding: .utf8) ?? ""
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard droppedHead, !text.isEmpty else { return text }
         return Self.truncationNotice + text
     }

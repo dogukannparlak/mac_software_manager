@@ -255,7 +255,7 @@ final class LineStreamer: @unchecked Sendable {
     /// follows the last one turns a line that would otherwise arrive as a
     /// hundred copies of itself into the one state it ended on.
     private static func text(from data: Data) -> String {
-        let decoded = String(decoding: data, as: UTF8.self)
+        let decoded = String(bytes: data, encoding: .utf8) ?? ""
         let lastFrame = decoded.components(separatedBy: "\r").last ?? decoded
         return lastFrame.trimmingCharacters(in: .whitespaces)
     }

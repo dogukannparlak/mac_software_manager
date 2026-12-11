@@ -267,6 +267,7 @@ enum InstalledInventory {
         return result
     }
 
+    // swiftlint:disable:next function_parameter_count
     private static func scan(
         directory: URL,
         casks: CaskIndex,

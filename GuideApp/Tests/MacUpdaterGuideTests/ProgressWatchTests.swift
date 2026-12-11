@@ -15,8 +15,8 @@ final class ProgressWatchTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_700_000_000)
 
     /// The nth poll of the loop, at `ProgressWatch.pollInterval` apart.
-    private func tick(_ n: Int) -> Date {
-        start.addingTimeInterval(0.7 * Double(n))
+    private func tick(_ poll: Int) -> Date {
+        start.addingTimeInterval(0.7 * Double(poll))
     }
 
     private func entry(_ state: UpdateProgress.State,
@@ -33,9 +33,9 @@ final class ProgressWatchTests: XCTestCase {
         // Well past the four quiet polls that used to end the run, and still
         // inside the startup window: the script has not written anything yet
         // because the terminal window is still opening.
-        for n in 1...30 {
-            XCTAssertEqual(watch.step(latest: nil, now: tick(n)), .awaitingStart,
-                           "poll \(n) (\(0.7 * Double(n))s in) must still be waiting for the run to start")
+        for poll in 1...30 {
+            XCTAssertEqual(watch.step(latest: nil, now: tick(poll)), .awaitingStart,
+                           "poll \(poll) (\(0.7 * Double(poll))s in) must still be waiting for the run to start")
         }
     }
 
@@ -44,9 +44,9 @@ final class ProgressWatchTests: XCTestCase {
         // Yesterday's "done|complete" is still sitting in cache/progress.
         let leftover = entry(.done, .complete, writtenAt: start.addingTimeInterval(-86_400))
 
-        for n in 1...10 {
-            XCTAssertEqual(watch.step(latest: leftover, now: tick(n)), .awaitingStart,
-                           "poll \(n) read an earlier run's result as this run's")
+        for poll in 1...10 {
+            XCTAssertEqual(watch.step(latest: leftover, now: tick(poll)), .awaitingStart,
+                           "poll \(poll) read an earlier run's result as this run's")
         }
 
         // And the real run, once it finally writes, is picked up normally.
@@ -91,9 +91,9 @@ final class ProgressWatchTests: XCTestCase {
         XCTAssertEqual(watch.step(latest: running, now: tick(1)), .observed)
 
         let done = entry(.done, .complete, writtenAt: tick(2))
-        for n in 2...4 {
-            XCTAssertEqual(watch.step(latest: done, now: tick(n)), .observed,
-                           "quiet poll \(n - 1) of \(ProgressWatch.quietTicksToFinish) ended the run too early")
+        for poll in 2...4 {
+            XCTAssertEqual(watch.step(latest: done, now: tick(poll)), .observed,
+                           "quiet poll \(poll - 1) of \(ProgressWatch.quietTicksToFinish) ended the run too early")
         }
         XCTAssertEqual(watch.step(latest: done, now: tick(5)), .finished)
     }
@@ -109,8 +109,8 @@ final class ProgressWatchTests: XCTestCase {
         XCTAssertEqual(watch.step(latest: entry(.running, .brewUpgrade, writtenAt: tick(4)), now: tick(4)), .observed)
 
         // Counter is back to zero: three more quiet polls still are not enough.
-        for n in 5...7 {
-            XCTAssertEqual(watch.step(latest: nil, now: tick(n)), .observed, "poll \(n) ignored the reset")
+        for poll in 5...7 {
+            XCTAssertEqual(watch.step(latest: nil, now: tick(poll)), .observed, "poll \(poll) ignored the reset")
         }
         XCTAssertEqual(watch.step(latest: nil, now: tick(8)), .finished)
     }
@@ -122,8 +122,8 @@ final class ProgressWatchTests: XCTestCase {
         var watch = ProgressWatch(startedAt: start)
         let done = entry(.done, .complete, writtenAt: tick(1))
 
-        for n in 1...3 {
-            XCTAssertEqual(watch.step(latest: done, now: tick(n)), .observed)
+        for poll in 1...3 {
+            XCTAssertEqual(watch.step(latest: done, now: tick(poll)), .observed)
         }
         XCTAssertEqual(watch.step(latest: done, now: tick(4)), .finished)
     }
@@ -132,8 +132,8 @@ final class ProgressWatchTests: XCTestCase {
         var watch = ProgressWatch(startedAt: start)
         let failed = entry(.failed, .completeWithFailures, writtenAt: tick(1))
 
-        for n in 1...3 {
-            XCTAssertEqual(watch.step(latest: failed, now: tick(n)), .observed)
+        for poll in 1...3 {
+            XCTAssertEqual(watch.step(latest: failed, now: tick(poll)), .observed)
         }
         XCTAssertEqual(watch.step(latest: failed, now: tick(4)), .finished)
     }

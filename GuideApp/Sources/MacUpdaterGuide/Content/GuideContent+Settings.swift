@@ -62,7 +62,10 @@ extension GuideContent {
                         ),
                         Localized(
                             "\"Simultaneous Updates\" - how many background updates run at once. Two by default; the rest queue.",
-                            "\"Aynı Anda Yapılabilecek Güncelleme Sayısı\" — arka planda aynı anda kaç güncelleme çalışır. Varsayılan iki; kalanı kuyruğa girer."
+                            """
+                            \"Aynı Anda Yapılabilecek Güncelleme Sayısı\" — arka planda aynı anda kaç güncelleme çalışır. \
+                            Varsayılan iki; kalanı kuyruğa girer.
+                            """
                         ),
                         Localized(
                             "\"Menu bar only (hide Dock icon)\" and \"Open at login\".",
@@ -123,7 +126,10 @@ extension GuideContent {
                         ),
                         Localized(
                             "\"Ignored\" - everything hidden from the update list, each with a \"Restore\" button. Kept in ignored_apps.conf.",
-                            "\"Yoksayılanlar\" — güncelleme listesinden gizlenen her şey, her birinin yanında bir \"Geri al\" butonuyla. ignored_apps.conf dosyasında tutulur."
+                            """
+                            \"Yoksayılanlar\" — güncelleme listesinden gizlenen her şey, her birinin yanında bir \"Geri al\" \
+                            butonuyla. ignored_apps.conf dosyasında tutulur.
+                            """
                         )
                     ])
                 ]

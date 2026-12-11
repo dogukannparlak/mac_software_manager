@@ -146,7 +146,13 @@ struct UpdateSnapshot: Sendable {
         let caskDescriptions = CLIToolCategorizer.parseDescriptions(contents(of: "brew_casks_desc"))
 
         snapshot.items = snapshot.items.map { item in
-            categorized(item, leaves: leaves, hasLeavesData: hasLeavesData, formulaDescriptions: formulaDescriptions, caskDescriptions: caskDescriptions)
+            categorized(
+                item,
+                leaves: leaves,
+                hasLeavesData: hasLeavesData,
+                formulaDescriptions: formulaDescriptions,
+                caskDescriptions: caskDescriptions
+            )
         }
 
         snapshot.installedCount =
@@ -344,8 +350,14 @@ struct UpdateSnapshot: Sendable {
 
 /// The `type|id|name` ignore list, so hidden entries stay hidden here too.
 struct IgnoreList: Sendable {
+    struct Entry: Hashable, Sendable {
+        let type: String
+        let id: String
+        let name: String
+    }
+
     private var keys: Set<String> = []
-    private(set) var entries: [(type: String, id: String, name: String)] = []
+    private(set) var entries: [Entry] = []
 
     static func load() -> IgnoreList {
         guard let text = try? String(contentsOf: ToolkitPaths.ignoredFile, encoding: .utf8) else {
@@ -371,7 +383,7 @@ struct IgnoreList: Sendable {
                 : identifier
 
             list.keys.insert("\(type)|\(identifier)")
-            list.entries.append((type, identifier, name.isEmpty ? identifier : name))
+            list.entries.append(Entry(type: type, id: identifier, name: name.isEmpty ? identifier : name))
         }
 
         return list

@@ -1,5 +1,5 @@
-import XCTest
 @testable import MacUpdaterGuide
+import XCTest
 
 /// Which rows share Homebrew's lock. Two `brew upgrade`s at once can collide
 /// on a package or a dependency, so the queue lets only these go one at a time.

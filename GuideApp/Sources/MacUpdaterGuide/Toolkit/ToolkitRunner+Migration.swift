@@ -173,7 +173,7 @@ extension ToolkitController {
     /// update paths it is always there: this page does not draw at all unless
     /// the engine declared `migrationContract`, and an engine that declared it
     /// files records.
-    private func finishMigration(_ item: UpdateItem,
+    private func finishMigration(_ item: UpdateItem, // swiftlint:disable:this function_parameter_count
                                  candidate: MigrationCandidate,
                                  mode: MigrationMode,
                                  token: Int,

@@ -42,6 +42,7 @@ final class ToolkitController {
     /// is not.
     struct ActionFailure: Identifiable, Equatable, Sendable {
 
+        // swiftlint:disable:next nesting
         enum Action: Equatable, Sendable {
             case refresh
             case homebrewCheck
@@ -66,7 +67,7 @@ final class ToolkitController {
 
         /// `toolkitMissing` is the one reason the app works out for itself,
         /// so it is the one reason that can be worded in the user's language.
-        enum Reason: Equatable, Sendable {
+        enum Reason: Equatable, Sendable { // swiftlint:disable:this nesting
             case toolkitMissing
             case output(String)
             /// The run ended without a word and without a bad exit status,
@@ -202,7 +203,7 @@ final class ToolkitController {
         /// Something the user can press to get out of this failure, where
         /// the app knows of one. The banner renders it as a button; pressing
         /// it *is* the permission, so nothing happens until they do.
-        enum Recovery: Equatable, Sendable {
+        enum Recovery: Equatable, Sendable { // swiftlint:disable:this nesting
             /// Re-run this row's update in a real terminal window, where the
             /// password prompt this failure was about has somewhere to
             /// appear. Carries the row id rather than the item so the

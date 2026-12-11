@@ -7,7 +7,7 @@ struct IgnoredAppsPage: View {
     @Environment(LocalizationStore.self) private var loc
     @Environment(ToolkitController.self) private var toolkit
 
-    @State private var entries: [(type: String, id: String, name: String)] = []
+    @State private var entries: [IgnoreList.Entry] = []
 
     var body: some View {
         SettingsPage(

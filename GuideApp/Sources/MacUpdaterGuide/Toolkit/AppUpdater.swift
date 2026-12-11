@@ -356,7 +356,6 @@ final class AppUpdater {
         }
     }
 
-
     // MARK: - Helpers
 
     private static func request(_ url: URL) -> URLRequest {

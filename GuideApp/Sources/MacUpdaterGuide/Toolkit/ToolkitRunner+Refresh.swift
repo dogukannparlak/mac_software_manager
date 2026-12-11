@@ -130,7 +130,11 @@ extension ToolkitController {
         switch item.source {
         case .formula: kind = "brew"; identifier = item.name
         case .cask: kind = "cask"; identifier = item.name
-        case .appStore, .manual: kind = "mas"; identifier = item.id.replacingOccurrences(of: "mas:", with: "").replacingOccurrences(of: "manual:", with: "")
+        case .appStore, .manual:
+            kind = "mas"
+            identifier = item.id
+                .replacingOccurrences(of: "mas:", with: "")
+                .replacingOccurrences(of: "manual:", with: "")
         case .sparkle, .github: installApp(named: item.name, dryRun: false, trackingItem: item, forceTerminal: forceTerminal); return
         }
 

@@ -155,8 +155,14 @@ struct MigrationCandidate: Identifiable, Equatable, Sendable {
                 )
             case .versionMismatch:
                 return Localized(
-                    "The installed copy is not the version the cask ships, so Homebrew will refuse to adopt it. Moving it replaces the app with the cask's version.",
-                    "Kurulu kopya cask'in getirdiği sürüm değil, bu yüzden Homebrew devralmayı reddeder. Taşımak uygulamayı cask'in sürümüyle değiştirir."
+                    """
+                    The installed copy is not the version the cask ships, so Homebrew will refuse to adopt it. \
+                    Moving it replaces the app with the cask's version.
+                    """,
+                    """
+                    Kurulu kopya cask'in getirdiği sürüm değil, bu yüzden Homebrew devralmayı reddeder. \
+                    Taşımak uygulamayı cask'in sürümüyle değiştirir.
+                    """
                 )
             case .noAppArtifact:
                 return Localized(
@@ -165,12 +171,21 @@ struct MigrationCandidate: Identifiable, Equatable, Sendable {
                 )
             case .needsRoot:
                 return Localized(
-                    "Installing this cask needs an administrator password, which a background run has nowhere to ask for. Install it yourself with 'brew install --cask'.",
-                    "Bu cask'i kurmak yönetici parolası gerektiriyor; arka planda çalışan bir işlemin bunu soracağı bir yer yok. 'brew install --cask' ile kendiniz kurun."
+                    """
+                    Installing this cask needs an administrator password, which a background run has nowhere to ask for. \
+                    Install it yourself with 'brew install --cask'.
+                    """,
+                    """
+                    Bu cask'i kurmak yönetici parolası gerektiriyor; arka planda çalışan bir işlemin bunu soracağı bir yer yok. \
+                    'brew install --cask' ile kendiniz kurun.
+                    """
                 )
             case .targetMismatch:
                 return Localized(
-                    "The cask installs to a different location than this app. Moving it would leave a second copy behind instead of taking this one over.",
+                    """
+                    The cask installs to a different location than this app. Moving it would leave a second copy behind \
+                    instead of taking this one over.
+                    """,
                     "Cask bu uygulamadan farklı bir konuma kuruyor. Taşımak bu kopyayı devralmak yerine geride ikinci bir kopya bırakır."
                 )
             case .deprecated:

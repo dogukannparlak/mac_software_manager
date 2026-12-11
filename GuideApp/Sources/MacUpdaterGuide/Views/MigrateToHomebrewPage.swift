@@ -129,8 +129,8 @@ struct MigrateToHomebrewPage: View {
         toolkit.migrationCandidates.filter { $0.state.isBlocked }.sorted(by: byName)
     }
 
-    private func byName(_ a: MigrationCandidate, _ b: MigrationCandidate) -> Bool {
-        a.appName.lowercased() < b.appName.lowercased()
+    private func byName(_ lhs: MigrationCandidate, _ rhs: MigrationCandidate) -> Bool {
+        lhs.appName.lowercased() < rhs.appName.lowercased()
     }
 
     @ViewBuilder

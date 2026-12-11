@@ -128,8 +128,14 @@ extension GuideContent {
                             """
                         ),
                         Localized(
-                            "A mistake in settings.conf would otherwise change behaviour silently, so it is listed in a \"Configuration warnings\" card at the top.",
-                            "settings.conf'taki bir hata davranışı sessizce değiştirirdi; bu yüzden sayfanın üstündeki \"Yapılandırma uyarıları\" kartında listelenir."
+                            """
+                            A mistake in settings.conf would otherwise change behaviour silently, \
+                            so it is listed in a \"Configuration warnings\" card at the top.
+                            """,
+                            """
+                            settings.conf'taki bir hata davranışı sessizce değiştirirdi; \
+                            bu yüzden sayfanın üstündeki \"Yapılandırma uyarıları\" kartında listelenir.
+                            """
                         ),
                         Localized(
                             """
