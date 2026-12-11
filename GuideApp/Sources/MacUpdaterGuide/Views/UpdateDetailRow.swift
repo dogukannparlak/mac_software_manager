@@ -66,10 +66,17 @@ struct UpdateDetailRow: View {
 
                 Menu {
                     if canUpdateHere {
-                        Button(UIStrings.updateThis[loc.language]) {
-                            toolkit.updateSingle(item)
+                        if rowStatus == .failed {
+                            Button(UIStrings.retryUpdate[loc.language]) {
+                                toolkit.retryItem(item)
+                            }
+                            .disabled(blocksNewLaunch)
+                        } else {
+                            Button(UIStrings.updateThis[loc.language]) {
+                                toolkit.updateSingle(item)
+                            }
+                            .disabled(blocksNewLaunch || rowStatus != nil)
                         }
-                        .disabled(blocksNewLaunch || rowStatus != nil)
                     }
                     if item.source == .sparkle {
                         Button(UIStrings.dryRun[loc.language]) {
@@ -162,10 +169,18 @@ struct UpdateDetailRow: View {
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.green)
         case .failed:
-            Label(UIStrings.updateFailedRowStatus[loc.language], systemImage: "exclamationmark.triangle.fill")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.orange)
-                .help(failureReason ?? UIStrings.updateFailedRowStatus[loc.language])
+            HStack(spacing: 8) {
+                Label(UIStrings.updateFailedRowStatus[loc.language], systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.orange)
+                    .help(failureReason ?? UIStrings.updateFailedRowStatus[loc.language])
+                Button(UIStrings.retryUpdate[loc.language]) {
+                    toolkit.retryItem(item)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(blocksNewLaunch)
+            }
         case nil:
             Button(UIStrings.updateThis[loc.language]) {
                 toolkit.updateSingle(item)

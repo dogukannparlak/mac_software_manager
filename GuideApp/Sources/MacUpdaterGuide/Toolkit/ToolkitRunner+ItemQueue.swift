@@ -17,7 +17,8 @@ extension ToolkitController {
 
         recentItemsByID[item.id] = item
 
-        guard progress?.isRunning != true,
+        guard !isQueuePaused,
+              progress?.isRunning != true,
               activeProcesses.count < preferences.maxConcurrentUpdates,
               !(item.usesHomebrewLock && homebrewSlotBusy) else {
             itemStatuses[item.id] = .queued
@@ -33,11 +34,11 @@ extension ToolkitController {
     }
 
     /// Pops queued items into free concurrency slots, in the order they were
-    /// requested. Safe to call any time - a no-op if the queue is empty, a
-    /// bulk run is in progress, or every slot is already taken.
+    /// requested. Safe to call any time - a no-op if the queue is empty, paused,
+    /// a bulk run is in progress, or every slot is already taken.
     func drainQueue() {
         defer { syncQueueDrainWatch() }
-        guard progress?.isRunning != true else { return }
+        guard !isQueuePaused, progress?.isRunning != true else { return }
         while activeProcesses.count < preferences.maxConcurrentUpdates {
             // The first waiting item that may start now: one that needs
             // Homebrew's lock is passed over while another holds it, so it
@@ -51,6 +52,30 @@ extension ToolkitController {
             beginFractionSimulation(for: nextID)
             launch()
         }
+    }
+
+    /// True while either the main item queue or the other-packages queue has
+    /// waiting entries.
+    var hasQueuedWork: Bool { !queuedItemIDs.isEmpty || !queuedOtherPackages.isEmpty }
+
+    var totalQueuedCount: Int { queuedItemIDs.count + queuedOtherPackages.count }
+
+    func pauseQueue() {
+        isQueuePaused = true
+    }
+
+    func resumeQueue() {
+        isQueuePaused = false
+        drainQueue()
+        startNextQueuedTool()
+    }
+
+    /// Clears a failed row's badge/error and immediately retries its update.
+    func retryItem(_ item: UpdateItem) {
+        statusClearTasks.removeValue(forKey: item.id)?.cancel()
+        itemStatuses[item.id] = nil
+        itemFailureReasons[item.id] = nil
+        updateSingle(item)
     }
 
     /// Whether a run that holds Homebrew's lock is going right now.

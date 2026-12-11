@@ -65,6 +65,39 @@ struct UpdatesView: View {
                     )
                 }
 
+                if toolkit.hasQueuedWork || toolkit.isQueuePaused {
+                    Card {
+                        HStack(spacing: 12) {
+                            Image(systemName: toolkit.isQueuePaused ? "pause.circle.fill" : "clock.fill")
+                                .font(.title3)
+                                .foregroundStyle(toolkit.isQueuePaused ? .orange : .secondary)
+                            Text(
+                                String(
+                                    format: (toolkit.isQueuePaused
+                                        ? UIStrings.queuePausedFormat
+                                        : UIStrings.queueWaitingFormat)[loc.language],
+                                    toolkit.totalQueuedCount
+                                )
+                            )
+                            .font(.callout.weight(.medium))
+                            Spacer(minLength: 8)
+                            if toolkit.isQueuePaused {
+                                Button(UIStrings.resumeQueue[loc.language]) {
+                                    toolkit.resumeQueue()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                            } else {
+                                Button(UIStrings.pauseQueue[loc.language]) {
+                                    toolkit.pauseQueue()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            }
+                        }
+                    }
+                }
+
                 // The toolkit updates itself; say so here rather than burying it
                 if toolkit.toolkitUpdatePending {
                     Card {

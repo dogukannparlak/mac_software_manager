@@ -85,7 +85,7 @@ extension ToolkitController {
     }
 
     func startNextQueuedTool() {
-        guard updatingOtherPackageIDs.isEmpty, !queuedOtherPackages.isEmpty else { return }
+        guard !isQueuePaused, updatingOtherPackageIDs.isEmpty, !queuedOtherPackages.isEmpty else { return }
         guard let script = scriptURL else {
             let failedName = queuedOtherPackages.first?.name
             queuedOtherPackages.removeAll()

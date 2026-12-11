@@ -328,6 +328,8 @@ final class ToolkitController {
     /// together. A plain array is fine at this scale (a handful of rows).
     var queuedItemIDs: [String] = []
     var queuedLaunchers: [String: () -> Void] = [:]
+    /// When true, queued items stay parked until `resumeQueue()` is called.
+    var isQueuePaused = false
     /// Runs for exactly as long as `queuedItemIDs` is not empty - see
     /// `syncQueueDrainWatch()`.
     var queueDrainTask: Task<Void, Never>?
