@@ -275,27 +275,41 @@ extension ToolkitController {
         guard let script = scriptURL else {
             return report(.hideItem, subject: name, .toolkitMissing)
         }
-        Task {
-            let outcome = await Self.run(script: script, arguments: ["ignore_app", type, id, name])
-            await MainActor.run {
-                if !outcome.succeeded { self.report(.hideItem, subject: name, .from(outcome)) }
-                self.ignoreRevision &+= 1
-                self.reload()
-            }
-        }
+        enqueueIgnoreMutation(
+            action: .hideItem,
+            script: script,
+            arguments: ["ignore_app", type, id, name],
+            name: name
+        )
     }
 
     func unignore(type: String, id: String, name: String) {
         guard let script = scriptURL else {
             return report(.unhideItem, subject: name, .toolkitMissing)
         }
-        Task {
-            let outcome = await Self.run(script: script, arguments: ["unignore_app", type, id, name])
-            await MainActor.run {
-                if !outcome.succeeded { self.report(.unhideItem, subject: name, .from(outcome)) }
-                self.ignoreRevision &+= 1
-                self.reload()
-            }
+        enqueueIgnoreMutation(
+            action: .unhideItem,
+            script: script,
+            arguments: ["unignore_app", type, id, name],
+            name: name
+        )
+    }
+
+    /// Serializes `ignored_apps.conf` mutations so rapid clicks cannot race.
+    private func enqueueIgnoreMutation(
+        action: ActionFailure.Action,
+        script: URL,
+        arguments: [String],
+        name: String
+    ) {
+        let previous = ignoreTask
+        ignoreTask = Task { [weak self] in
+            await previous?.value
+            let outcome = await Self.run(script: script, arguments: arguments)
+            guard let self else { return }
+            if !outcome.succeeded { self.report(action, subject: name, .from(outcome)) }
+            self.ignoreRevision &+= 1
+            self.reload()
         }
     }
 

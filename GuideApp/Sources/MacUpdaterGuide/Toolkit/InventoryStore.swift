@@ -64,6 +64,7 @@ final class InventoryStore {
     private(set) var installedCaskTokens: Set<String> = []
     private(set) var isLoading = false
     private var scanGeneration = 0
+    private var pendingReload = false
 
     /// Applications a tracking rule or a name mapping can sensibly apply to.
     var ruleCandidates: [InstalledApp] {
@@ -71,33 +72,44 @@ final class InventoryStore {
     }
 
     func load() async {
-        guard !isLoading else { return }
+        if isLoading {
+            pendingReload = true
+            return
+        }
         await reload()
     }
 
     /// Rescans as the update cache changes or a new mapping is saved.
     func reload() async {
-        scanGeneration &+= 1
-        let generation = scanGeneration
-        isLoading = true
+        if isLoading {
+            pendingReload = true
+            return
+        }
+        repeat {
+            pendingReload = false
+            scanGeneration &+= 1
+            let generation = scanGeneration
+            isLoading = true
 
-        let result = await Task.detached(priority: .userInitiated) {
-            (
-                inventory: InstalledInventory.load(),
-                tokens: InstalledInventory.installedCaskTokens(),
-                others: OtherPackage.parse(
-                    packages: InstalledInventory.cacheLines("other_packages"),
-                    outdated: InstalledInventory.cacheLines("other_outdated")
+            let result = await Task.detached(priority: .userInitiated) {
+                (
+                    inventory: InstalledInventory.load(),
+                    tokens: InstalledInventory.installedCaskTokens(),
+                    others: OtherPackage.parse(
+                        packages: InstalledInventory.cacheLines("other_packages"),
+                        outdated: InstalledInventory.cacheLines("other_outdated")
+                    )
                 )
-            )
-        }.value
+            }.value
 
-        guard generation == scanGeneration else { return }
-        apps = result.inventory.apps
-        tools = result.inventory.tools
-        otherPackages = result.others
-        installedCaskTokens = result.tokens
-        isLoading = false
+            if generation == scanGeneration {
+                apps = result.inventory.apps
+                tools = result.inventory.tools
+                otherPackages = result.others
+                installedCaskTokens = result.tokens
+            }
+            isLoading = false
+        } while pendingReload
     }
 
     /// Is this cask token actually installed?

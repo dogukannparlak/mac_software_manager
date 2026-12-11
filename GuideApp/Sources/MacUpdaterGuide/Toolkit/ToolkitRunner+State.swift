@@ -35,12 +35,39 @@ extension ToolkitController {
         progress = latest
     }
 
+    /// Off-main-actor version of `refreshProgressFromDisk()` for background
+    /// polling loops (e.g. `syncQueueDrainWatch`).
+    func refreshProgressFromDiskAsync() async {
+        let watchedFile = watchedRun?.file
+        let watchedStart = watchedRun?.startedAt
+        let latest = await Task.detached(priority: .utility) {
+            if let watchedFile {
+                return UpdateProgress.load(from: watchedFile)
+            }
+            return UpdateProgress.loadUnwatched()
+        }.value
+        if let run = watchedRun, run.file == watchedFile {
+            guard let latest, latest.modified >= (watchedStart ?? run.startedAt) else { return }
+            progress = latest
+            return
+        }
+        guard watchedRun == nil else { return }
+        if let resolved = resolvedRunAt, (latest?.modified ?? .distantPast) <= resolved { return }
+        progress = latest
+    }
+
     /// True while the *bulk* run is working, whether it was started from here
-    /// or straight from a terminal, or while any concurrent single-item run
-    /// is active or queued. Gates the page-level actions (Update Everything,
-    /// Refresh Now, Check Homebrew Now) - those touch the same shared state
-    /// every in-flight run is using, bulk or not.
-    var isUpdating: Bool { progress?.isRunning == true || !activeProcesses.isEmpty || !queuedItemIDs.isEmpty }
+    /// or straight from a terminal, or while any concurrent single-item or
+    /// other-source run is active or queued. Gates the page-level actions
+    /// (Update Everything, Refresh Now, Check Homebrew Now) and app-update
+    /// quits - those touch the same shared state every in-flight run is using.
+    var isUpdating: Bool {
+        progress?.isRunning == true
+            || !activeProcesses.isEmpty
+            || !queuedItemIDs.isEmpty
+            || !updatingOtherPackageIDs.isEmpty
+            || !queuedOtherPackages.isEmpty
+    }
 
     /// True only for a headless bulk run - there is no process here to signal
     /// for a terminal-mode run (the launcher that opened the terminal window
@@ -54,7 +81,9 @@ extension ToolkitController {
     /// for the same reason `canCancelCurrentRun` is - the launcher has
     /// already exited and the window is the user's to close.
     func canCancelItem(_ id: String) -> Bool {
-        activeProcesses[id]?.isRunning == true || queuedItemIDs.contains(id)
+        activeProcesses[id]?.isRunning == true
+            || queuedItemIDs.contains(id)
+            || queuedOtherPackages.contains(where: { $0.id == id })
     }
 
     /// Stops one row's own update: a queued item never starts, a running one
@@ -76,13 +105,16 @@ extension ToolkitController {
     /// restarted.
     func cancelItemUpdate(_ id: String) {
         let wasQueued = queuedItemIDs.contains(id)
+        let wasQueuedTool = queuedOtherPackages.contains(where: { $0.id == id })
+        let wasUpdatingTool = updatingOtherPackageIDs.remove(id) != nil
         queuedItemIDs.removeAll { $0 == id }
+        queuedOtherPackages.removeAll { $0.id == id }
         queuedLaunchers[id] = nil
 
         if let process = activeProcesses.removeValue(forKey: id) {
             itemRunTokens[id] = nil
             if process.isRunning { terminateWithChildren(process) }
-        } else if !wasQueued {
+        } else if !wasQueued && !wasQueuedTool && !wasUpdatingTool {
             // Neither running here nor queued - a terminal-mode run, or one
             // that resolved between the button being drawn and pressed.
             return
@@ -94,6 +126,9 @@ extension ToolkitController {
         endFractionSimulation(for: id)
         // A slot just freed up (or the queue just got shorter): let whatever
         // is still waiting move, and stop the queue poll if nothing is.
+        if wasUpdatingTool {
+            startNextQueuedTool()
+        }
         drainQueue()
     }
 

@@ -143,11 +143,35 @@ private struct OtherPackageRow: View {
                 .lineLimit(1)
 
                 if isUpdating {
-                    ProgressView().controlSize(.small)
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        if toolkit.canCancelItem(package.id) {
+                            Button {
+                                toolkit.cancelItemUpdate(package.id)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help(UIStrings.cancelUpdate[loc.language])
+                            .accessibilityLabel(UIStrings.cancelUpdate[loc.language])
+                        }
+                    }
                 } else if toolkit.isQueuedTool(package) {
-                    Label(UIStrings.queuedRowStatus[loc.language], systemImage: "clock")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Label(UIStrings.queuedRowStatus[loc.language], systemImage: "clock")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Button {
+                            toolkit.cancelItemUpdate(package.id)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(UIStrings.cancelUpdate[loc.language])
+                        .accessibilityLabel(UIStrings.cancelUpdate[loc.language])
+                    }
                 } else {
                     Button(UIStrings.updateThis[loc.language]) {
                         toolkit.updateTool(package)

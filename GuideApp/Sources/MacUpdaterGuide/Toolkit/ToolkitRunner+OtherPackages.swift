@@ -33,9 +33,12 @@ extension ToolkitController {
     }
 
     private func startBackgroundToolUpdate(_ package: OtherPackage, script: URL) {
+        nextItemRunToken &+= 1
+        let runToken = nextItemRunToken
+        itemRunTokens[package.id] = runToken
         updatingOtherPackageIDs.insert(package.id)
 
-        _ = startProcess(
+        let process = startProcess(
             script: script,
             arguments: ["run", "tool", package.source.rawValue, package.name],
             // Several can run at once, and none of them is the bulk run the
@@ -43,6 +46,9 @@ extension ToolkitController {
             extraEnvironment: ["GUIDEAPP_NO_SHARED_PROGRESS": "1"]
         ) { [weak self] outcome in
             guard let self else { return }
+            guard self.itemRunTokens[package.id] == runToken else { return }
+            self.itemRunTokens[package.id] = nil
+            self.activeProcesses[package.id] = nil
             self.updatingOtherPackageIDs.remove(package.id)
             if !outcome.succeeded {
                 self.report(.updateItem, subject: package.name, .from(outcome))
@@ -52,6 +58,9 @@ extension ToolkitController {
             // snapshot moves its last-check time, which is what reloads the
             // inventory these rows come from.
             self.reload()
+        }
+        if let process {
+            activeProcesses[package.id] = process
         }
     }
 
@@ -78,7 +87,9 @@ extension ToolkitController {
     func startNextQueuedTool() {
         guard updatingOtherPackageIDs.isEmpty, !queuedOtherPackages.isEmpty else { return }
         guard let script = scriptURL else {
-            return report(.updateItem, subject: queuedOtherPackages.first?.name, .toolkitMissing)
+            let failedName = queuedOtherPackages.first?.name
+            queuedOtherPackages.removeAll()
+            return report(.updateItem, subject: failedName, .toolkitMissing)
         }
         // This queue belongs to an update that began in the background.
         // Switching the preference should affect new actions, not stall it.

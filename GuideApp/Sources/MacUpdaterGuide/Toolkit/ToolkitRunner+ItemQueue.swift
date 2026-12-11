@@ -95,16 +95,13 @@ extension ToolkitController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.queuePollInterval)
                 guard !Task.isCancelled, let self else { return }
-
-                let stillWaiting = await MainActor.run { () -> Bool in
-                    guard !self.queuedItemIDs.isEmpty else { return false }
-                    // The run the queue is waiting on may have finished, or
-                    // died, without this app hearing a thing about it.
-                    self.refreshProgressFromDisk()
-                    self.drainQueue()
-                    return !self.queuedItemIDs.isEmpty
-                }
-                if !stillWaiting { return }
+                guard !self.queuedItemIDs.isEmpty else { return }
+                // The run the queue is waiting on may have finished, or
+                // died, without this app hearing a thing about it.
+                await self.refreshProgressFromDiskAsync()
+                guard !Task.isCancelled else { return }
+                self.drainQueue()
+                if self.queuedItemIDs.isEmpty { return }
             }
         }
     }
@@ -314,9 +311,18 @@ extension ToolkitController {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled, let self else { return }
 
-                let pid = await MainActor.run { self.activeProcesses[id]?.processIdentifier }
+                let pid = self.activeProcesses[id]?.processIdentifier
+                let real: Double?
+                if let pid {
+                    real = await Task.detached(priority: .utility) {
+                        Self.realDownloadFraction(pid: pid)
+                    }.value
+                } else {
+                    real = nil
+                }
+                guard !Task.isCancelled else { return }
                 let fraction: Double
-                if let pid, let real = Self.realDownloadFraction(pid: pid) {
+                if let real {
                     fraction = real
                 } else {
                     // Approaches 92%, slowing down as it gets there - never
@@ -325,7 +331,7 @@ extension ToolkitController {
                     let elapsed = Date().timeIntervalSince(start)
                     fraction = 0.92 * (1 - exp(-elapsed / 6))
                 }
-                await MainActor.run { self.itemFractions[id] = fraction }
+                self.itemFractions[id] = fraction
             }
         }
     }
@@ -335,7 +341,7 @@ extension ToolkitController {
     /// whenever it has not written one (a formula, no Content-Length, the
     /// download has not started), which keeps the simulated ease-curve above
     /// as the fallback it always was.
-    private static func realDownloadFraction(pid: Int32) -> Double? {
+    nonisolated private static func realDownloadFraction(pid: Int32) -> Double? {
         guard let raw = try? String(contentsOf: ToolkitPaths.downloadProgressFile(pid: pid), encoding: .utf8) else {
             return nil
         }

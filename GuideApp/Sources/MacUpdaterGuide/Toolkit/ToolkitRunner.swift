@@ -12,6 +12,7 @@ final class ToolkitController {
 
     var snapshot = UpdateSnapshot() {
         didSet {
+            guard snapshot != oldValue else { return }
             if let inventoryStore { Task { await inventoryStore.reload() } }
         }
     }
@@ -21,6 +22,7 @@ final class ToolkitController {
     var ignoreRevision = 0
     var scriptURL: URL?
     @ObservationIgnored var statusClearTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var ignoreTask: Task<Void, Never>?
 
     /// The last thing the user asked for that failed with nothing else on
     /// screen to say so - rendered by `FailureBanner` until dismissed, and

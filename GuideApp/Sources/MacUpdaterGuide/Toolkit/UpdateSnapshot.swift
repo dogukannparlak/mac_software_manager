@@ -73,7 +73,7 @@ struct UpdateItem: Identifiable, Hashable, Sendable {
 }
 
 /// Everything the menu bar shows, read from the cache the shell scripts write.
-struct UpdateSnapshot: Sendable {
+struct UpdateSnapshot: Equatable, Sendable {
     var items: [UpdateItem] = []
     var lastCheck: Date?
     var installedCount: Int = 0
