@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build universal release & draft GitHub Release
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          expected="v$(cat VERSION)"
+          if [ "$tag" != "$expected" ]; then
+            echo "::error::Tag $tag does not match VERSION ($expected)"
+            exit 1
+          fi
+
+      - name: Cache Homebrew downloads (bats-core)
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/Homebrew
+          key: ${{ runner.os }}-brew-bats-core
+
+      - name: Install bats-core
+        run: brew install bats-core
+
+      - name: Build universal DMG, ZIP and SHA256SUMS.txt
+        run: ./tools/build_release.sh --clean
+
+      - name: Create draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(cat VERSION)"
+          tag="${GITHUB_REF_NAME}"
+          gh release create "$tag" \
+            dist/MacUpdaterGuide-"${version}"-macOS-universal.dmg \
+            dist/MacUpdaterGuide-"${version}"-macOS-universal.zip \
+            dist/SHA256SUMS.txt \
+            --draft \
+            --title "Mac Software Manager ${tag}" \
+            --generate-notes
