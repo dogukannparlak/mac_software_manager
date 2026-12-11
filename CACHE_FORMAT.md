@@ -326,16 +326,14 @@ These share the exact same risk (independent shell writer + Swift reader, no
 marker), but do not carry a version field yet. Add one following the
 `progress` pattern above if you need to change any of them incompatibly -
 particularly `brew_outdated`, which is the highest-value target for this next
-(it drives the main update list) but also the largest change: it has **four**
-independent shell-side consumers of the raw field positions in addition to
-the writer, so adding a version field means updating all of the following in
-lockstep, not just the writer:
+(it drives the main update list) but also has multiple independent shell-side
+consumers of the raw field positions in addition to the writer, so adding a
+version field means updating all of the following in lockstep, not just the
+writer:
 
 - Writer: `brew_outdated_normalized()` (`lib/updaters.sh`)
 - `brew_is_outdated()` (`lib/updaters.sh`) - matches the source and token during single-item verification
-- The system update flow (`run_mode_system`, `lib/run_modes.sh`) - `outdated_fields[1..5]`, plus its verify pass - `${${(s:|:)verify_line}[2]}`
-- The menu-render filtering pass (`render_menu`, `lib/menu.sh`) - `entry_fields[1..5]`
-- The menu-render display pass (`lib/menu.sh`, the monitored-items submenu) - `entry_fields[1..4]`
+- The system update flow (`run_mode_system`, `lib/run_modes.sh`) - `outdated_fields[1..5]`, plus its verify pass (`verify_fields[1..2]`)
 - Swift reader: `UpdateSnapshot.homebrewItems()` in `UpdateSnapshot.swift`
 
 ### `brew_outdated`
@@ -352,6 +350,18 @@ cask|alt-tab|11.4.3|11.4.4|0
   `collect_cache_data`, `collect_cache_for_item`, and `run_mode_system`'s
   verify pass, which stores the list it re-read after upgrading).
 - Swift reader: `UpdateSnapshot.homebrewItems()`, `UpdateSnapshot.swift`.
+
+### `cache/download_progress.<pid>`
+
+```
+bytes_done|bytes_total
+```
+Per-process sidecar written while a headless single-item cask download is in
+flight, so concurrent single-item updates can each report byte progress without
+touching the shared `progress` file. Removed when the download watcher stops.
+- Writer: `cask_download_watch_start()` (`lib/cache.sh`).
+- Swift reader: `ToolkitPaths.downloadProgressFile(pid:)` (`ToolkitPaths.swift`)
+  polled by `ToolkitRunner+ItemQueue.swift`.
 
 ### Package query failures
 
@@ -596,6 +606,7 @@ v1|1755400000|cask|alt-tab|AltTab|fail|still-outdated
 | *(empty)* | both | `status` is `ok`; there is nothing to explain |
 | `still-outdated` | `run single` | The upgrade command reported success, but the item is still on the outdated list afterwards - the shell verifies, it never trusts an exit code |
 | `post-check-failed` | `run single`, bulk update history | The update command ran, but the package manager could not verify its outcome |
+| `cask-rename-failed` | `run single`, bulk update history | A renamed Homebrew cask did not complete its rename transition during upgrade |
 | `timeout` | `run single` | `mas` was killed at `MAS_UPGRADE_TIMEOUT` (`lib/utils.sh`) - a hang guard tripping, not the App Store refusing |
 | `command-failed` | `run single` | brew/mas exited non-zero; what it printed is the detail |
 | `mas-disabled` | `run single` | App Store support is turned off |

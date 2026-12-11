@@ -177,7 +177,7 @@ spawn_cache_refresh() {
 # independently (UpdateProgress.swift) - see CACHE_FORMAT.md, which both sides
 # are required to stay in sync with.
 #
-# Format:  v1|state|phase|item|index|total
+# Format:  v1|state|phase|item|index|total[|bytes_done|bytes_total]
 #   version = format marker; bump PROGRESS_FORMAT_VERSION on any incompatible
 #             change so a stale reader fails closed instead of misparsing
 #   state   = running | done | failed
@@ -185,6 +185,7 @@ spawn_cache_refresh() {
 #             mas-upgrade, verify, cleanup, install-app, refresh, complete,
 #             complete-with-failures)
 #   item    = package or application currently being worked on, may be empty
+#   bytes_* = optional download byte counts (omitted when not downloading)
 #
 # The file's modification time carries meaning of its own: a live run keeps it
 # current (progress_heartbeat_start, below), so a "running" entry that has
