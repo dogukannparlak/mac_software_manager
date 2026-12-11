@@ -186,7 +186,10 @@ run_mode_install() {
     fi
 
     echo "🗂️ Refreshing cached data..."
-    collect_cache_data "apps"
+    if acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+        collect_cache_data "apps"
+        release_lock "cache"
+    fi
 
     # After the refresh, before the progress line - the same ordering
     # run_mode_single explains: whoever reads this record next may go
@@ -411,8 +414,11 @@ run_mode_tool() {
     run_other_package_update "$source" "$name" "$location" || rc=$?
 
     # Only this source's view can have changed.
-    cache_refresh_entry "other_packages" collect_other_packages
-    cache_refresh_entry "other_outdated" collect_other_outdated
+    if acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+        cache_refresh_entry "other_packages" collect_other_packages
+        cache_refresh_entry "other_outdated" collect_other_outdated
+        release_lock "cache"
+    fi
 
     # The version the rescan now sees, for the history line.
     if line=$(other_package_line "$source" "$name"); then

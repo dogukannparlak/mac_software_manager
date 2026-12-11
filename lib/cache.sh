@@ -300,8 +300,9 @@ progress_write() {
     # than reusing index/total: those already carry batch position for
     # brew-upgrade/mas-upgrade, and a single-item run has no batch to report.
     local bytes_done="${6:-}" bytes_total="${7:-}"
-    local tmp="$PROGRESS_FILE.$$"
-    print -r -- "${PROGRESS_FORMAT_VERSION}|${state}|${phase}|${item}|${index}|${total}|${bytes_done}|${bytes_total}" > "$tmp" 2>/dev/null || return 0
+    local tmp
+    tmp="$(mktemp "${PROGRESS_FILE}.tmp.XXXXXX" 2>/dev/null)" || return 0
+    print -r -- "${PROGRESS_FORMAT_VERSION}|${state}|${phase}|${item}|${index}|${total}|${bytes_done}|${bytes_total}" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 0; }
     mv -f "$tmp" "$PROGRESS_FILE" 2>/dev/null || rm -f "$tmp"
 
     # A run is "alive" from its first running entry until it records an
@@ -400,7 +401,9 @@ cask_download_watch_stop() {
     [[ -n "$CASK_DOWNLOAD_WATCH_PID" ]] || return 0
     kill "$CASK_DOWNLOAD_WATCH_PID" 2>/dev/null
     CASK_DOWNLOAD_WATCH_PID=""
-    rm -f "$(cask_download_progress_file "$$")" 2>/dev/null
+    local pf
+    pf="$(cask_download_progress_file "$$")"
+    rm -f "$pf" "$pf.tmp" 2>/dev/null
     return 0
 }
 
@@ -730,8 +733,11 @@ collect_cache_data() {
         cache_refresh_entry "brew_outdated"  brew_outdated_normalized
         cache_refresh_entry "manual_updates" collect_manual_updates "$mas_outdated_raw"
         # Everything outside Homebrew and the App Store (lib/updaters.sh,
-        # section 3c2). Empty when OTHER_SOURCES_ENABLED is off.
-        cache_refresh_entry "other_outdated" collect_other_outdated
+        # section 3c2). On a full "all" scan, run once in the installed tier
+        # right after other_packages is refreshed so registries aren't hit twice.
+        if [[ "$tier" == "updates" ]]; then
+            cache_refresh_entry "other_outdated" collect_other_outdated
+        fi
     fi
 
     if [[ "$tier" == "installed" || "$tier" == "all" ]]; then
