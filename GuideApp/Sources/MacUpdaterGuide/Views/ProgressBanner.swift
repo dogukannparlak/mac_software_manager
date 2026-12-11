@@ -11,6 +11,9 @@ struct ProgressBanner: View {
     /// page) - the menu bar's copy of this banner stays read-only, as
     /// documented on `MenuBarView`.
     var onCancel: (() -> Void)?
+    /// Shown once the run is no longer running (`.failed` / `.done`) so a
+    /// stale error banner can always be dismissed instead of sticking on screen.
+    var onDismiss: (() -> Void)?
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -51,16 +54,7 @@ struct ProgressBanner: View {
 
             Spacer(minLength: 0)
 
-            if progress.isRunning, let onCancel {
-                Button(action: onCancel) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(compact ? .body : .title3)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help(UIStrings.cancelUpdate[loc.language])
-                .accessibilityLabel(Text(UIStrings.cancelUpdate[loc.language]))
-            }
+            trailingAction
         }
         .padding(compact ? 10 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,6 +65,29 @@ struct ProgressBanner: View {
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(tint.opacity(0.22), lineWidth: 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private var trailingAction: some View {
+        if progress.isRunning, let onCancel {
+            Button(action: onCancel) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(compact ? .body : .title3)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(UIStrings.cancelUpdate[loc.language])
+            .accessibilityLabel(Text(UIStrings.cancelUpdate[loc.language]))
+        } else if !progress.isRunning, let onDismiss {
+            Button(action: onDismiss) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(compact ? .body : .title3)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(UIStrings.dismissFailure[loc.language])
+            .accessibilityLabel(Text(UIStrings.dismissFailure[loc.language]))
         }
     }
 

@@ -67,7 +67,8 @@ struct UpdatesView: View {
                 if let progress = toolkit.progress, progress.state != .done || toolkit.isUpdating {
                     ProgressBanner(
                         progress: progress,
-                        onCancel: toolkit.canCancelCurrentRun ? { showCancelConfirmation = true } : nil
+                        onCancel: toolkit.canCancelCurrentRun ? { showCancelConfirmation = true } : nil,
+                        onDismiss: { toolkit.dismissProgress() }
                     )
                 }
 

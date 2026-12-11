@@ -22,7 +22,11 @@ struct MenuBarView: View {
             // While a run is in flight, say which package it is on. This is the
             // one thing the terminal window cannot tell you at a glance.
             if let progress = toolkit.progress, progress.state != .done || toolkit.isUpdating {
-                ProgressBanner(progress: progress, compact: true)
+                ProgressBanner(
+                    progress: progress,
+                    compact: true,
+                    onDismiss: { toolkit.dismissProgress() }
+                )
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
             }

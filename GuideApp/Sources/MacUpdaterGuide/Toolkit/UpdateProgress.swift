@@ -190,9 +190,25 @@ struct UpdateProgress: Equatable, Sendable {
 
     var isRunning: Bool { state == .running }
 
-    /// "Updating Homebrew packages" / "Installing BetterDisplay"
+    /// "Updating Homebrew packages" / "Could not move to Homebrew"
     func title(for language: AppLanguage) -> String {
-        phase.label[language]
+        if state == .failed {
+            switch phase {
+            case .migrate:
+                return Localized("Could not move to Homebrew", "Homebrew'e taşınamadı")[language]
+            case .scanMigration:
+                return Localized("Migration scan failed", "Taşıma taraması başarısız oldu")[language]
+            case .installApp:
+                return Localized("Install failed", "Kurulum başarısız oldu")[language]
+            case .starting, .brewUpdate, .analyze, .brewUpgrade, .masUpgrade,
+                 .cleanup, .verify, .single, .unknown:
+                return Localized("Update failed", "Güncelleme başarısız oldu")[language]
+            case .complete, .completeWithFailures, .launchFailed,
+                 .terminalPermission, .processError, .cancelled, .notStarted:
+                return phase.label[language]
+            }
+        }
+        return phase.label[language]
     }
 
     /// "awscli (3 of 8)", or "3 of 8 failed" once a run has finished badly.

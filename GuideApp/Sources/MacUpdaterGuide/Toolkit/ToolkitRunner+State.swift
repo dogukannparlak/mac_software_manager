@@ -168,6 +168,15 @@ extension ToolkitController {
         drainQueue()
     }
 
+    /// Clears a finished or failed progress banner and removes the stale shared
+    /// progress file so it does not linger or reappear on the next reload.
+    func dismissProgress() {
+        guard progress?.isRunning != true else { return }
+        resolvedRunAt = Date()
+        progress = nil
+        try? FileManager.default.removeItem(at: ToolkitPaths.cacheFile("progress"))
+    }
+
     /// Watches the run's progress file for as long as a *bulk* (or
     /// terminal-mode single-item) run is in flight, so the menu bar can name
     /// the package currently being installed.

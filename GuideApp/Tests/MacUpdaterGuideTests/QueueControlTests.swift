@@ -100,4 +100,15 @@ final class QueueControlTests: XCTestCase {
         XCTAssertEqual(plan.totalToUpdate, 1)
         XCTAssertTrue(plan.mayRequirePrivilege)
     }
+
+    func testFailedMigrateProgressUsesFailedTitleAndCanBeDismissed() {
+        let failed = UpdateProgress(state: .failed, phase: .migrate, item: "Steam", index: nil, total: nil)
+        XCTAssertEqual(failed.title(for: .turkish), "Homebrew'e taşınamadı")
+        XCTAssertEqual(failed.title(for: .english), "Could not move to Homebrew")
+
+        let controller = ToolkitController(preferences: AppPreferences())
+        controller.progress = failed
+        controller.dismissProgress()
+        XCTAssertNil(controller.progress)
+    }
 }
