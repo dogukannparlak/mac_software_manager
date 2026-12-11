@@ -171,11 +171,10 @@ cask_app_names() {
         text="$(<"$definition")" 2>/dev/null || continue
         local -a found=()
         if [[ "$definition" == *.json ]]; then
-            # Collapse whitespace so one pattern fits pretty and compact JSON.
+            # Collapse newlines only (leave spaces inside quoted app names intact).
             text="${text//$'\n'/}"
-            text="$(print -r -- "$text" | sed -E 's/[[:space:]]*([][{}:,])[[:space:]]*/\1/g')"
             rest="$text"
-            while [[ "$rest" =~ '"app":\["([^"]+)"(,\{"target":"([^"]+)"\})?' ]]; do
+            while [[ "$rest" =~ '"app"[[:space:]]*:[[:space:]]*\[[[:space:]]*"([^"]+)"([[:space:]]*,[[:space:]]*\{[[:space:]]*"target"[[:space:]]*:[[:space:]]*"([^"]+)"[[:space:]]*\})?' ]]; do
                 app="${match[1]}"
                 target="${match[3]}"
                 found+=("${${target:-$app}:t}")

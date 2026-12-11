@@ -305,10 +305,13 @@ run_mode_single() {
         # lib/utils.sh). This is the path GuideApp's headless single-item
         # runs take, and an unguarded 'mas' here is what left one of them
         # running with no end in sight.
-        if mas_is_installed "$id"; then
-            run_with_timeout "$MAS_UPGRADE_TIMEOUT" mas upgrade "$id" || update_rc=$?
-        else
+        local installed_rc=0
+        mas_is_installed "$id" || installed_rc=$?
+        if (( installed_rc == 1 )); then
             run_with_timeout "$MAS_UPGRADE_TIMEOUT" mas install "$id" || update_rc=$?
+        else
+            (( installed_rc == 2 )) && echo "⚠️ Could not confirm whether $name is installed via 'mas list'; attempting 'mas upgrade'." >&2
+            run_with_timeout "$MAS_UPGRADE_TIMEOUT" mas upgrade "$id" || update_rc=$?
         fi
         (( update_rc == 0 )) || update_reason="command-failed"
         # Said out loud, the way the bulk path says it: without this the run
@@ -611,11 +614,11 @@ run_mode_system() {
         fi
 		for line in "${(@f)raw_mas_outdated}"; do
 			# Ignore non-application lines. Valid lines MUST start with a number (App ID)
-			[[ ! "$line" =~ ^[[:space:]]*[0-9]+ ]] && continue
-			[[ -z "$line" ]] && continue
+			trimmed_line="${line#"${line%%[![:space:]]*}"}"
+			[[ ! "$trimmed_line" =~ ^[0-9]+ ]] && continue
 
 			# Extract ID (First word) - safe string manipulation
-			app_id=${line%% *}
+			app_id=${trimmed_line%% *}
 
 			# Skip ignored apps before adding to log buffer
 			if is_ignored "mas" "$app_id"; then
@@ -717,8 +720,9 @@ run_mode_system() {
 			echo "   (Updating apps individually to respect ignore list)"
 			# The list analyzed above, not a second 'mas outdated' query.
 			printf '%s\n' "$raw_mas_outdated" | while read -r line; do
-				[[ ! "$line" =~ ^[[:space:]]*[0-9]+ ]] && continue
-				app_id=${line%% *}
+				trimmed_line="${line#"${line%%[![:space:]]*}"}"
+				[[ ! "$trimmed_line" =~ ^[0-9]+ ]] && continue
+				app_id=${trimmed_line%% *}
 				# Skip if this app is in our ignore list
 				if grep -qE "^mas\|${app_id}(\||$)" "$IGNORED_FILE" 2>/dev/null; then
 					continue

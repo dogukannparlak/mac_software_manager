@@ -155,8 +155,9 @@ mas_is_outdated() {
 }
 
 mas_is_installed() {
-    local target="$1" app_id
-    for app_id in "${(@f)$(mas_installed_ids)}"; do
+    local target="$1" app_id installed
+    installed=$(mas_installed_ids) || return 2
+    for app_id in "${(@f)installed}"; do
         [[ "$app_id" == "$target" ]] && return 0
     done
     return 1
@@ -342,7 +343,12 @@ brew_casks_versions() {
 # category grouping for apps in the same "token: description" shape.
 brew_casks_desc_collect() {
     local -a tokens
-    tokens=(${(f)"$(brew list --cask 2>/dev/null)"})
+    local raw=""
+    if raw="$(brew list --cask 2>/dev/null)" && [[ -n "$raw" ]]; then
+        tokens=(${(f)raw})
+    else
+        tokens=(${(f)"$(brew_casks_versions 2>/dev/null | awk '{print $1}')"})
+    fi
     (( ${#tokens[@]} > 0 )) || return 0
     brew desc --cask "${tokens[@]}" 2>/dev/null
 }
@@ -520,9 +526,13 @@ collect_cargo_packages() {
 
 collect_go_binaries() {
     command -v go &> /dev/null || return 0
-    local bindir bin info pkg ver
+    local bindir gopath bin info pkg ver
     bindir=$(go env GOBIN 2>/dev/null)
-    [[ -n "$bindir" ]] || bindir="$(go env GOPATH 2>/dev/null | cut -d: -f1)/bin"
+    if [[ -z "$bindir" ]]; then
+        gopath=$(go env GOPATH 2>/dev/null | cut -d: -f1)
+        [[ -n "$gopath" ]] || return 0
+        bindir="$gopath/bin"
+    fi
     [[ -d "$bindir" ]] || return 0
     for bin in "$bindir"/*(N.*); do
         info=$(run_with_timeout 10 go version -m "$bin" 2>/dev/null) || continue
