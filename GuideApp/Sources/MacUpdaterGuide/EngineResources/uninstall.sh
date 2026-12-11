@@ -76,7 +76,15 @@ while [[ $# -gt 0 ]]; do
         --data)        select_step data ;;
         --prefs)       select_step prefs ;;
         --mas)         select_step mas ;;
-        --app-path)    shift; GUIDE_APP="$1" ;;
+        --app-path)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "Option --app-path requires a path argument." >&2
+                usage >&2
+                exit 2
+            fi
+            shift
+            GUIDE_APP="$1"
+            ;;
         --dry-run)     DRY_RUN=1 ;;
         --quiet)       QUIET=1 ;;
         --help|-h)     usage; exit 0 ;;
@@ -146,8 +154,11 @@ legacy_launch_agents() {
 # identifier ever changes. Read up front rather than inside the app step: the
 # preferences step needs it whether or not the bundle is being removed too.
 GUIDE_BUNDLE_ID=""
-if [[ -d "$GUIDE_APP" ]]; then
-    GUIDE_BUNDLE_ID=$(defaults read "$GUIDE_APP/Contents/Info" CFBundleIdentifier 2>/dev/null || echo "")
+if [[ -f "$GUIDE_APP/Contents/Info.plist" ]]; then
+    GUIDE_BUNDLE_ID=$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$GUIDE_APP/Contents/Info.plist" 2>/dev/null || echo "")
+fi
+if [[ -z "$GUIDE_BUNDLE_ID" && -f "$HOME/Library/Preferences/com.macupdater.guide.plist" ]]; then
+    GUIDE_BUNDLE_ID="com.macupdater.guide"
 fi
 
 # ---------------------------------------------------------------------------
@@ -228,8 +239,11 @@ if wants login-item; then
         FOUND_LOGIN_ITEM=1
         if confirm "Remove launch agent $plist?"; then
             perform launchctl unload "$plist" 2>/dev/null || true
-            perform rm -f "$plist"
-            removed login-item "$plist" "Launch agent removed."
+            if perform rm -f "$plist"; then
+                removed login-item "$plist" "Launch agent removed."
+            else
+                report login-item failed "could not remove $plist"
+            fi
         else
             report login-item skipped "declined"
         fi

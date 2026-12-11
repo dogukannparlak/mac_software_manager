@@ -289,12 +289,9 @@ COLOR_PURPLE="#5856D6,#BF5AF2"
 # Blue: Deep Blue for Light, Sky Blue for Dark
 COLOR_BLUE="#0040DD,#54A0FF"
 
-# Set the path to Homebrew environment
-if [[ -d "/opt/homebrew/bin" ]]; then
-    export PATH="/opt/homebrew/bin:$PATH"
-else
-    export PATH="/usr/local/bin:$PATH"
-fi
+# Set the path to Homebrew environment (support both Apple Silicon and Intel prefixes)
+[[ -d "/usr/local/bin" && ":$PATH:" != *":/usr/local/bin:"* ]] && export PATH="/usr/local/bin:$PATH"
+[[ -d "/opt/homebrew/bin" && ":$PATH:" != *":/opt/homebrew/bin:"* ]] && export PATH="/opt/homebrew/bin:$PATH"
 
 # ==============================================================================
 # 2. PRE-FLIGHT CHECKS
@@ -548,9 +545,10 @@ if [[ "$1" == "change_branch" ]]; then
 
         notify "Switched to $SELECTION channel."
     else
-        echo "❌ Error: Could not install the $NEW_BRANCH version. Reverting config."
+        echo "❌ Error: Could not install the $NEW_BRANCH version. Reverting config." >&2
         notify "Channel switch failed. Config reverted."
         sed -i '' "s/^UPDATE_BRANCH=.*/UPDATE_BRANCH=\"$CURRENT\"/" "$CONFIG_FILE"
+        exit 1
     fi
     exit 0
 fi
@@ -605,8 +603,12 @@ fi
 
 # Ignore App
 if [[ "$1" == "ignore_app" ]]; then
-    type="$2"  # brew, cask, or mas
+    type="$2"  # brew, cask, mas, or sparkle
     id="$3"    # package name or app ID
+    if [[ -z "$id" || ( "$type" != "brew" && "$type" != "cask" && "$type" != "mas" && "$type" != "sparkle" ) ]]; then
+        echo "Usage: ${SCRIPT_FILE:t} ignore_app <brew|cask|mas|sparkle> <id> [name]" >&2
+        exit 1
+    fi
     name="${4:-$id}"  # display name (fallback to id)
 
     case "$type" in
@@ -631,6 +633,10 @@ fi
 if [[ "$1" == "unignore_app" ]]; then
     type="$2"
     id="$3"
+    if [[ -z "$id" || ( "$type" != "brew" && "$type" != "cask" && "$type" != "mas" && "$type" != "sparkle" ) ]]; then
+        echo "Usage: ${SCRIPT_FILE:t} unignore_app <brew|cask|mas|sparkle> <id> [name]" >&2
+        exit 1
+    fi
     name="${4:-$id}"  # display name (fallback to id)
 
     case "$type" in
