@@ -21,7 +21,7 @@ plist_value() {
     local plist="$1"
     local key="$2"
     [[ -f "$plist" ]] || return 1
-    defaults read "$plist" "$key" 2>/dev/null
+    /usr/bin/plutil -extract "$key" raw -o - "$plist" 2>/dev/null
 }
 
 # The appcast URL for an app bundle.
