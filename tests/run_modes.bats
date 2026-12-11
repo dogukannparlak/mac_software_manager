@@ -54,7 +54,7 @@ bats_require_minimum_version 1.5.0
     assert_contains "STUB brew upgrade my-fake-token" "$output"
 }
 
-@test "run_mode_single regression: calling it bare loses \$3-\$5 (type/id/name)" {
+@test "run_mode_single rejects missing arguments instead of recording success" {
     run run_zsh_snippet '
         brew() { echo "STUB brew $*"; return 1; }
         collect_cache_for_item() { :; }
@@ -63,11 +63,17 @@ bats_require_minimum_version 1.5.0
         set -- run single brew my-fake-token MyFakeName 1.0 2.0
         run_mode_single
     '
-    # With no arguments, $3/$4 are empty: type is empty (matches neither
-    # "brew|cask" nor "mas" in the case), so update_rc stays 0 and the stub
-    # brew() is never even called - name falls back to the empty id.
+    [ "$status" -eq 1 ]
+    assert_contains "run single <brew|cask|mas> <id>" "$output"
     refute_contains "STUB brew" "$output"
-    assert_contains "Updating  (? -> ?)" "$output"
+    refute_contains "Update Complete" "$output"
+}
+
+@test "run_mode_single rejects an unsupported source" {
+    run run_zsh_snippet 'run_mode_single run single unknown my-fake-token'
+    [ "$status" -eq 1 ]
+    assert_contains "run single <brew|cask|mas> <id>" "$output"
+    refute_contains "Update Complete" "$output"
 }
 
 @test "run_mode_single reaches the history log and a final progress state on success" {
@@ -489,6 +495,55 @@ latest_result_snippet='
         echo "RESULT: $(result_line)"
     '
     assert_contains "RESULT: NONE" "$output"
+}
+
+@test "run_mode_system preserves the cache when Homebrew cannot verify results" {
+    run run_zsh_snippet '
+        MAS_ENABLED=1 CLEANUP_ENABLED=0
+        cache_put brew_outdated "brew|demo|1.0|2.0|0"
+        cache_put mas_outdated "1234 Demo App (1.0 -> 2.0)"
+        brew_metadata_fresh() { return 0; }
+        brew() { return 2; }
+        brew_outdated_normalized() { return 1; }
+        mas() {
+            [[ "$1" == outdated ]] && print -r -- "1234 Demo App (1.0 -> 2.0)"
+            return 0
+        }
+        run_with_timeout() { shift; "$@"; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$HISTORY_FILE" "$PROGRESS_FILE"
+        print -r -- "CACHE: $(cache_get brew_outdated)"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "|brew|demo|1.0|2.0|demo|fail|post-check-failed" "$output"
+    assert_contains "|mas|Demo App|1.0|2.0|1234|fail|still-outdated" "$output"
+    assert_contains "v1|failed|complete-with-failures||2|2" "$output"
+    assert_contains "CACHE: brew|demo|1.0|2.0|0" "$output"
+    refute_contains "Update Complete!" "$output"
+}
+
+@test "run_mode_system verifies formulae and casks with a shared name independently" {
+    run run_zsh_snippet '
+        MAS_ENABLED=0 CLEANUP_ENABLED=0
+        cache_put brew_outdated $'"'"'brew|demo|1.0|2.0|0\ncask|demo|3.0|4.0|0'"'"'
+        brew_metadata_fresh() { return 0; }
+        brew() { return 0; }
+        brew_outdated_normalized() { print -r -- "cask|demo|3.0|4.0|0"; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$HISTORY_FILE" "$PROGRESS_FILE"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "|brew|demo|1.0|2.0|demo|ok|" "$output"
+    assert_contains "|cask|demo|3.0|4.0|demo|fail|still-outdated" "$output"
+    assert_contains "v1|failed|complete-with-failures||1|2" "$output"
 }
 
 # --- brew_upgrade_retrying ---------------------------------------------------

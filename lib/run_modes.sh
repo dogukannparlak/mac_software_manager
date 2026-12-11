@@ -217,6 +217,10 @@ run_mode_install() {
 run_mode_single() {
     type="$3"  # brew, cask, or mas
     id="$4"    # package name or app ID
+    if [[ -z "$id" || ( "$type" != "brew" && "$type" != "cask" && "$type" != "mas" ) ]]; then
+        echo "Usage: ${SCRIPT_FILE:t} run single <brew|cask|mas> <id> [name] [old_version] [new_version]" >&2
+        exit 1
+    fi
     name="${5:-$id}"  # display name (fallback to id)
     old_ver="${6:-?}"
     new_ver="${7:-?}"
@@ -708,18 +712,20 @@ run_mode_system() {
 
 	# Re-read what is still outdated, once. The same lists serve the verify
 	# pass below and go straight into the cache GuideApp reads, so the rows
-	# resolve without a second round of queries. A query that fails leaves its
-	# list empty (every item counted as updated, as before) and the cache
-	# entry untouched for the next background refresh to fix.
+	# resolve without a second round of queries. Keep the old cache on query
+	# failure and record that the affected updates could not be verified.
 	progress_write "running" "verify" "" "" ""
 	typeset post_brew_outdated="" post_mas_outdated=""
+	integer brew_verified=0 mas_verified=0
 	if post_brew_outdated="$(brew_outdated_normalized)"; then
+		brew_verified=1
 		cache_put "brew_outdated" "$post_brew_outdated" || true
 	else
 		post_brew_outdated=""
 	fi
 	if (( count_mas_pending > 0 )) && [[ "$MAS_ENABLED" == "1" ]] && command -v mas &> /dev/null; then
 		if post_mas_outdated="$(run_with_timeout "$MAS_QUERY_TIMEOUT" mas outdated 2>/dev/null)"; then
+			mas_verified=1
 			cache_put "mas_outdated" "$post_mas_outdated" || true
 		else
 			post_mas_outdated=""
@@ -728,7 +734,7 @@ run_mode_system() {
 
 	# Verify the outcome before writing history.
 	# Anything still on the outdated list did NOT update, whatever brew/mas returned.
-	integer count_failed=0
+	integer count_failed=0 count_unverified=0
 	if [[ ${#update_log_buffer[@]} -gt 0 ]]; then
 		echo "🔎 Verifying results..."
 
@@ -736,9 +742,11 @@ run_mode_system() {
 		# '|' inside an assignment subscript is parsed as a pipe by zsh.
 		typeset -A still_outdated
 		typeset map_key="" verify_line="" verify_trimmed=""
+		typeset -a verify_fields
 		for verify_line in "${(@f)post_brew_outdated}"; do
 			[[ -n "$verify_line" ]] || continue
-			map_key="brew|${${(s:|:)verify_line}[2]}"
+			verify_fields=("${(@s:|:)verify_line}")
+			map_key="${verify_fields[1]}|${verify_fields[2]}"
 			still_outdated[$map_key]=1
 		done
 		# Same id extraction as mas_ids_from (lib/updaters.sh).
@@ -757,19 +765,22 @@ run_mode_system() {
 			entry_name="${entry_fields[3]}"
 			entry_id="${entry_fields[6]}"
 			entry_status="ok"
-
-			case "$entry_src" in
-				"brew"|"cask") map_key="brew|$entry_id" ;;
-				"mas")         map_key="mas|$entry_id" ;;
-				*)             map_key="" ;;
-			esac
-			[[ -n "$map_key" && -n "${still_outdated[$map_key]}" ]] && entry_status="fail"
-
 			entry_reason=""
-			if [[ "$entry_status" == "fail" ]]; then
-				((++count_failed))
+			map_key="$entry_src|$entry_id"
+
+			if { [[ "$entry_src" == "mas" ]] && (( ! mas_verified )); } ||
+			   { [[ "$entry_src" != "mas" ]] && (( ! brew_verified )); }; then
+				entry_reason="post-check-failed"
+				((++count_unverified))
+				echo "   ⚠️ Could not verify whether $entry_name updated."
+			elif [[ -n "${still_outdated[$map_key]}" ]]; then
 				entry_reason="still-outdated"
 				echo "   ❌ $entry_name is still outdated - recording as failed."
+			fi
+
+			if [[ -n "$entry_reason" ]]; then
+				entry_status="fail"
+				((++count_failed))
 			fi
 
 			# Format: timestamp|source|name|old_ver|new_ver|id|status|reason
@@ -792,13 +803,16 @@ run_mode_system() {
     echo "🗂️ Refreshing cached data..."
     collect_cache_after_bulk_run "$(( count_brew_pending > 0 ))" "$(( count_mas_pending > 0 ))"
 
-    # Not unconditionally "done": count_failed items were still outdated when
-    # the verify pass re-checked them, and a green tick for that is a lie.
+    # A clean completion requires a verified result for every attempted item.
     progress_write_completion "$count_failed" "$(( count_brew_pending + count_mas_pending ))"
 
     echo "---------------------------"
     integer count_updated=$(( count_brew_pending + count_mas_pending - count_failed ))
-    if (( count_failed > 0 )); then
+    if (( count_unverified > 0 )); then
+        summary="Could not verify $count_unverified update(s). $(( count_failed - count_unverified )) item(s) are still outdated."
+        echo "⚠️ $summary"
+        notify "$summary See History in the menu for details." "Update Finished With Errors"
+    elif (( count_failed > 0 )); then
         echo "⚠️ Update finished with $count_failed failed item(s). See history for details."
         notify "$count_failed item(s) failed to update. See History in the menu for details." "Update Finished With Errors"
     elif (( count_updated > 0 )); then
