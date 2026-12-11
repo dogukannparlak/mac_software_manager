@@ -314,4 +314,3 @@ extension UIStrings {
     static let failureDetails = Localized("Details", "Ayrıntılar")
     static let dismissFailure = Localized("Dismiss", "Kapat")
 }
-

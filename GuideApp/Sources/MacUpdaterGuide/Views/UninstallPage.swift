@@ -295,8 +295,11 @@ struct UninstallPage: View {
             }
         }
     }
+}
 
-    // MARK: - Work
+// MARK: - Work
+
+extension UninstallPage {
 
     private func load() async {
         guard let script else {
