@@ -66,6 +66,9 @@ struct InstalledAppsView: View {
         .navigationTitle(UIStrings.navInstalled[loc.language])
         .searchable(text: $searchText, prompt: Text(UIStrings.searchApps[loc.language]))
         .task(id: toolkit.snapshot.lastCheck) { await reload() }
+        .task(id: toolkit.ignoreRevision) {
+            ignoredKeys = Set(IgnoreList.load().entries.map { "\($0.type)|\($0.id)" })
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {

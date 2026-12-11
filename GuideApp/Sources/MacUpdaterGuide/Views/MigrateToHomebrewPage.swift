@@ -427,9 +427,11 @@ private struct CandidateRow: View {
                 Text(UIStrings.queuedRowStatus[loc.language])
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                cancelRowButton
             case .updating:
                 ProgressView()
                     .controlSize(.small)
+                cancelRowButton
             case .succeeded:
                 Label(UIStrings.migrateDone[loc.language], systemImage: "checkmark.circle.fill")
                     .font(.caption)
@@ -441,6 +443,21 @@ private struct CandidateRow: View {
             case nil:
                 Button(UIStrings.migrateOne[loc.language], action: action)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var cancelRowButton: some View {
+        if toolkit.canCancelMigration(for: candidate) {
+            Button {
+                toolkit.cancelMigration(for: candidate)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help(UIStrings.cancelUpdate[loc.language])
+            .accessibilityLabel(Text(UIStrings.cancelUpdate[loc.language]))
         }
     }
 }

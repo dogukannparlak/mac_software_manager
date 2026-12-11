@@ -151,8 +151,8 @@ struct CLIToolsView: View {
     private var filterChips: some View {
         FilterChip(
             title: UIStrings.filterAll[loc.language],
-            count: tools.count,
-            isSelected: categoryFilter == nil
+            count: tools.count + otherPackages.count,
+            isSelected: categoryFilter == nil && !showOtherOnly
         ) {
             categoryFilter = nil
             librarySubcategoryFilter = nil

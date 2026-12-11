@@ -18,6 +18,7 @@ final class ToolkitController {
     private weak var inventoryStore: InventoryStore?
     var progress: UpdateProgress?
     var isRefreshing = false
+    var ignoreRevision = 0
     var scriptURL: URL?
 
     /// The last thing the user asked for that failed with nothing else on

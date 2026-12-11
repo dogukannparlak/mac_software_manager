@@ -262,6 +262,14 @@ extension ToolkitController {
         itemFractions[Self.migrationItemPrefix + candidate.token]
     }
 
+    func canCancelMigration(for candidate: MigrationCandidate) -> Bool {
+        canCancelItem(Self.migrationItemPrefix + candidate.token)
+    }
+
+    func cancelMigration(for candidate: MigrationCandidate) {
+        cancelItemUpdate(Self.migrationItemPrefix + candidate.token)
+    }
+
     /// Hide something from the update list.
     func ignore(type: String, id: String, name: String) {
         guard let script = scriptURL else {
@@ -271,6 +279,7 @@ extension ToolkitController {
             let outcome = await Self.run(script: script, arguments: ["ignore_app", type, id, name])
             await MainActor.run {
                 if !outcome.succeeded { self.report(.hideItem, subject: name, .from(outcome)) }
+                self.ignoreRevision &+= 1
                 self.reload()
             }
         }
@@ -284,6 +293,7 @@ extension ToolkitController {
             let outcome = await Self.run(script: script, arguments: ["unignore_app", type, id, name])
             await MainActor.run {
                 if !outcome.succeeded { self.report(.unhideItem, subject: name, .from(outcome)) }
+                self.ignoreRevision &+= 1
                 self.reload()
             }
         }
