@@ -253,7 +253,7 @@ stub_registry() {
     printf 'local|claude|2.0.14|%s\n' "$fake" > "$cache/other_packages"
     STUB_BIN="$BATS_TEST_TMPDIR/bin"; mkdir -p "$STUB_BIN"
 
-    run_with_stubs 'run_mode_tool run tool local claude' < /dev/null
+    run_with_stubs 'OTHER_SOURCES_LIST=local; collect_other_outdated() { :; }; run_mode_tool run tool local claude' < /dev/null
     [ "$status" -eq 0 ]
     [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "claude update" ]
 }
@@ -265,4 +265,17 @@ stub_registry() {
     run run_zsh_snippet 'run_mode_tool run tool local hf' < /dev/null
     [ "$status" -eq 1 ]
     assert_contains "cannot be updated from here" "$output"
+}
+
+@test "collect_go_binaries does not scan /bin when both GOBIN and GOPATH are empty" {
+    run run_zsh_snippet '
+        go() {
+            if [[ "$1" == "env" ]]; then return 0; fi
+            echo "UNEXPECTED go $*" >&2
+            return 1
+        }
+        collect_go_binaries
+    '
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
 }

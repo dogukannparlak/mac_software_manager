@@ -704,6 +704,55 @@ latest_result_snippet='
     assert_contains "STUB brew upgrade --cask --greedy -- alt-tab" "$output"
 }
 
+@test "mas_is_installed returns 2 on query failure and run_mode_single attempts upgrade" {
+    run run_zsh_snippet '
+        MAS_ENABLED=1
+        MAS_QUERY_TIMEOUT=0
+        MAS_UPGRADE_TIMEOUT=0
+        mas() {
+            case "$1" in
+                list) return 1 ;;
+                upgrade) echo "STUB mas upgrade $2"; return 0 ;;
+                install) echo "STUB mas install $2"; return 0 ;;
+                outdated) return 0 ;;
+            esac
+        }
+        collect_cache_for_item() { :; }
+        open() { :; }
+        mas_is_installed 12345; echo "IS_INSTALLED_RC=$?"
+        set -- run single mas 12345 DemoApp 1.0 2.0
+        ( run_mode_single "$@" )
+    '
+    assert_contains "IS_INSTALLED_RC=2" "$output"
+    assert_contains "STUB mas upgrade 12345" "$output"
+    refute_contains "STUB mas install 12345" "$output"
+}
+
+@test "run_mode_system trims leading whitespace on mas outdated lines" {
+    run run_zsh_snippet '
+        MAS_ENABLED=1 CLEANUP_ENABLED=0
+        cache_put brew_outdated ""
+        brew_metadata_fresh() { return 0; }
+        brew_outdated_normalized() { return 0; }
+        mas() {
+            case "$1" in
+                outdated) print -r -- "  998877  Indented App (1.0 -> 2.0)" ;;
+                upgrade) echo "STUB mas upgrade $*" ;;
+            esac
+            return 0
+        }
+        run_with_timeout() { shift; "$@"; }
+        collect_cache_after_bulk_run() { :; }
+        notify() { :; }
+        sleep() { :; }
+
+        ( run_mode_system )
+        cat "$HISTORY_FILE"
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "|mas|Indented App|1.0|2.0|998877|" "$output"
+}
+
 @test "brew_outdated_normalized drops a leftover .tmp Cellar directory from installed versions" {
     run run_zsh_snippet '
         brew() {

@@ -253,3 +253,17 @@ EOF
     [ "$status" -eq 0 ]
     refute_contains "Software Update & Application Migration Toolkit" "$output"
 }
+
+@test "setup_mac.sh preserves custom UPDATE_BRANCH and skips empty backup mirror" {
+    local app_dir="$TEST_HOME/Library/Application Support/MacSoftwareUpdater"
+    mkdir -p "$app_dir"
+    cat > "$app_dir/settings.conf" <<'EOF'
+MAS_ENABLED="0"
+UPDATE_BRANCH="fix/custom-channel"
+CODEBERG_USERNAME=""
+EOF
+
+    run env HOME="$TEST_HOME" zsh "$REPO_SETUP_SCRIPT" --local --unattended < /dev/null
+    [ "$status" -eq 0 ]
+    assert_contains 'UPDATE_BRANCH="fix/custom-channel"' "$(cat "$app_dir/settings.conf")"
+}
