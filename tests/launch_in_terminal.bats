@@ -241,7 +241,7 @@ progress_entry() {
         for f in "${TMPDIR:-/tmp}"/msm-launch.*.command(N); do rm -f "$f"; done
     '
     [ "$status" -eq 0 ]
-    assert_contains "OPEN:-a Ghostty " "$output"
+    assert_contains "OPEN:-na Ghostty --args -e " "$output"
 }
 
 @test "a refused Apple Event falls back instead of sending the user to System Settings" {

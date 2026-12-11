@@ -121,10 +121,12 @@ run_with_timeout() {
       wait "$sleeper"
       kill -0 "$pid" 2>/dev/null || exit 0
       printf '%s\n' expired > "$marker"
+      pkill -TERM -P "$pid" 2>/dev/null || true
       kill -TERM "$pid" 2>/dev/null || exit 0
       sleep 2 &
       sleeper=$!
       wait "$sleeper"
+      pkill -KILL -P "$pid" 2>/dev/null || true
       kill -KILL "$pid" 2>/dev/null ) >/dev/null 2>&1 &
     local watcher=$!
     local rc=0
@@ -340,23 +342,34 @@ launch_via_terminal_file() {
     } > "$file" 2>/dev/null || { rm -f "$file"; return 1; }
 
     chmod +x "$file" 2>/dev/null || { rm -f "$file"; return 1; }
+    case "$terminal" in
+        "Alacritty"|"Ghostty")
+            launch_capture open -na "$terminal" --args -e "$file" || { rm -f "$file"; return 1; }
+            return 0
+            ;;
+        "Warp")
+            terminal="Terminal"
+            ;;
+    esac
     launch_capture open -a "$terminal" "$file" || { rm -f "$file"; return 1; }
     return 0
 }
 
 # Run a command in a new Warp window through a Launch Configuration
 # (~/.warp/launch_configurations), opened with Warp's warp://launch/ URI.
-# The file is rewritten on every launch; it holds nothing but this command.
+# Uses a unique per-launch filename so concurrent runs do not overwrite one
+# another, and prunes stale configs older than 5 minutes.
 launch_via_warp() {
     local cmd="$1"
     local config_dir="$HOME/.warp/launch_configurations"
-    local config_name="mac-software-manager-run.yaml"
+    local config_name="mac-software-manager-run-$$-${RANDOM}.yaml"
     # YAML double-quoted scalars use the same escapes as AppleScript strings
     # for the two characters that matter here: backslash and double quote.
     local yaml_cmd="$(applescript_escape "$cmd")"
     local yaml_cwd="$(applescript_escape "$HOME")"
 
     mkdir -p "$config_dir" 2>/dev/null || return 1
+    find "$config_dir" -maxdepth 1 -name 'mac-software-manager-run-*.yaml' -mmin +5 -delete 2>/dev/null || true
     {
         print -r -- "---"
         print -r -- "name: Mac Software Manager"

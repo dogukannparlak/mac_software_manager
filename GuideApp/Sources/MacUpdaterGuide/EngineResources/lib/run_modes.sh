@@ -78,6 +78,13 @@ run_mode_install() {
     app_url="${entry_fields[5]}"
     app_sig="${entry_fields[6]}"
     installed_path="/Applications/${target_app}.app"
+    if [[ ! -d "$installed_path" ]]; then
+        local -a nested_matches
+        nested_matches=(/Applications/*/"${target_app}.app"(N) "$HOME/Applications/${target_app}.app"(N))
+        if (( ${#nested_matches} > 0 )); then
+            installed_path="${nested_matches[1]}"
+        fi
+    fi
 
     echo "   Method:  $app_method"
     echo "   Version: $app_local -> $app_remote"

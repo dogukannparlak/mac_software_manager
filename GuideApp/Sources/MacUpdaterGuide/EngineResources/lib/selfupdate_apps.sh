@@ -452,7 +452,7 @@ collect_github_homepages() {
 
     load_installed_casks
 
-    for app_path in /Applications/*.app(N) /Applications/*/*.app(N); do
+    for app_path in /Applications/*.app(N) /Applications/*/*.app(N) "$HOME"/Applications/*.app(N); do
         app_name="${${app_path:t}%.app}"
 
         [[ "$app_path" == /Applications/Setapp/* ]] && continue
@@ -541,7 +541,7 @@ collect_app_updates() {
     # Installed cask tokens, for the "managed elsewhere" check
     load_installed_casks
 
-    for app_path in /Applications/*.app(N) /Applications/*/*.app(N); do
+    for app_path in /Applications/*.app(N) /Applications/*/*.app(N) "$HOME"/Applications/*.app(N); do
         app_name="${${app_path:t}%.app}"
         method=""
         feed=""

@@ -267,6 +267,10 @@ calculate_hash() {
 
 # Download to a temporary file, verify, then move into place.
 # The destination is never touched unless every check passes.
+# Return codes:
+#   0: downloaded and verified
+#   1: network/download failure (caller may fall back to local checkout)
+#   2: verification/checksum failure (caller must NOT silently fall back)
 download_verified() {
     local file_name="$1"
     local output_path="$2"
@@ -276,11 +280,12 @@ download_verified() {
 
     tmp_file="$(mktemp "${TMPDIR:-/tmp}/msu-${file_name:t}.XXXXXX")" || return 1
 
-    if download_with_failover "$file_name" "$tmp_file" && \
-       verify_download "$file_name" "$tmp_file" "$want_header"; then
-        mv "$tmp_file" "$output_path" || rc=1
-    else
+    if ! download_with_failover "$file_name" "$tmp_file"; then
         rc=1
+    elif ! verify_download "$file_name" "$tmp_file" "$want_header"; then
+        rc=2
+    else
+        mv "$tmp_file" "$output_path" || rc=1
     fi
 
     (( rc == 0 )) || rm -f "$tmp_file"
@@ -290,22 +295,29 @@ download_verified() {
 # Put one of this project's own files into place.
 #
 # Default: exactly as before - fetch the published copy, verify it, install it.
+# On a checksum/verification mismatch (rc=2), fail hard instead of silently
+# copying from the local checkout. On a network failure (rc=1), fall back to
+# the local copy if one sits next to this script.
 # --local: copy the file sitting next to this script instead, and say out loud
-# that it went in unchecked. Nothing is skipped quietly here - in this mode a
-# file's provenance is "whatever is in this working tree", which no published
-# checksum can describe, so the guarantee is dropped on purpose and reported.
+# that it went in unchecked.
 install_project_file() {
     local file_name="$1"
     local output_path="$2"
     local want_header="${3:-}"
     local src="$SCRIPT_DIR/$file_name"
+    local rc=0
     if (( ! LOCAL_MODE )); then
-        if download_verified "$file_name" "$output_path" "$want_header"; then
+        download_verified "$file_name" "$output_path" "$want_header" || rc=$?
+        if (( rc == 0 )); then
             echo "Verified and installed $file_name."
             return 0
         fi
+        if (( rc == 2 )); then
+            echo "${fg[red]}❌ Verification failed for $file_name - refusing to fall back to a local copy.${reset_color}"
+            return 2
+        fi
         [[ -f "$src" ]] || return 1
-        echo "${fg[yellow]}$file_name unavailable or unverified remotely - using the local copy from $SCRIPT_DIR.${reset_color}"
+        echo "${fg[yellow]}$file_name unavailable remotely - using the local copy from $SCRIPT_DIR.${reset_color}"
         [[ "$src" -ef "$output_path" ]] || cp "$src" "$output_path"
         return $?
     elif [[ ! -f "$src" ]]; then
@@ -1461,33 +1473,39 @@ echo "Configuration saved to: ${fg[cyan]}$CONFIG_FILE${reset_color}"
 step config ok "Configuration written"
 
 
-# Install/Update the Engine Library (lib/*.sh)
-# update_system.1h.sh is now a bootstrap + dispatcher that sources its actual
-# functions from $APP_DIR/lib at runtime - it cannot run at all without these,
-# so they have to land before the engine file itself.
+# Install/Update the Engine Library (lib/*.sh), Engine, and Uninstaller
+# atomically: stage every file in a temporary directory first so a mid-install
+# download or verification failure never leaves $APP_DIR half-upgraded.
 # This list MUST match LIB_NAMES in update_system.1h.sh exactly.
 echo "Fetching engine library..."
 step lib start "Installing the engine library"
 typeset -a LIB_NAMES
 LIB_NAMES=(utils cache progress ignored history selfupdate updaters selfupdate_apps app_install migrate run_modes)
 
-mkdir -p "$APP_DIR/lib"
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/msu-stage.XXXXXX")" || {
+    echo "${fg[red]}❌ Critical Error: Could not create staging directory.${reset_color}"
+    step lib fail "Could not create staging directory"
+    exit 1
+}
+trap 'rm -rf "$STAGE_DIR"' EXIT
+mkdir -p "$STAGE_DIR/lib"
+
 LIB_INSTALL_FAILED=0
 for lib_name in "${LIB_NAMES[@]}"; do
     lib_file="lib/${lib_name}.sh"
-    if ! install_project_file "$lib_file" "$APP_DIR/$lib_file"; then
+    if ! install_project_file "$lib_file" "$STAGE_DIR/$lib_file"; then
         echo "${fg[red]}❌ Critical Error: No verified source found for $lib_file.${reset_color}"
         LIB_INSTALL_FAILED=1
     fi
 done
 if [[ "$LIB_INSTALL_FAILED" == "1" ]]; then
-    echo "${fg[red]}❌ One or more engine library files could not be installed. The plugin will not run correctly until this is fixed - re-run this installer.${reset_color}"
+    echo "${fg[red]}❌ One or more engine library files could not be installed. Existing installation was not modified.${reset_color}"
     step lib fail "The engine library could not be installed"
     exit 1
 fi
-step lib ok "Engine library installed"
+step lib ok "Engine library staged"
 
-# Install/Update the Engine
+# Stage the Engine
 echo "Fetching latest engine..."
 step plugin start "Installing the update engine"
 
@@ -1502,11 +1520,25 @@ existing_engines=("$APP_DIR"/update_system.*.sh(Nom))
 
 TARGET_PLUGIN="$APP_DIR/update_system.1h.sh"
 
-if ! install_project_file "update_system.1h.sh" "$TARGET_PLUGIN" "bitbar.title"; then
-    echo "${fg[red]}❌ Critical Error: No verified source found for the engine.${reset_color}"
+if ! install_project_file "update_system.1h.sh" "$STAGE_DIR/update_system.1h.sh" "bitbar.title"; then
+    echo "${fg[red]}❌ Critical Error: No verified source found for the engine. Existing installation was not modified.${reset_color}"
     step plugin fail "No verified source found for the update engine"
     exit 1
 fi
+
+# Stage Uninstaller
+echo "Updating Uninstaller..."
+if ! install_project_file "uninstall.sh" "$STAGE_DIR/uninstall.sh"; then
+    step uninstaller fail "The uninstaller could not be installed"
+    exit 1
+fi
+
+# Commit all staged files into $APP_DIR now that every file passed verification.
+mkdir -p "$APP_DIR/lib"
+for lib_name in "${LIB_NAMES[@]}"; do
+    mv -f "$STAGE_DIR/lib/${lib_name}.sh" "$APP_DIR/lib/${lib_name}.sh"
+done
+mv -f "$STAGE_DIR/update_system.1h.sh" "$TARGET_PLUGIN"
 chmod +x "$TARGET_PLUGIN"
 
 for stale_engine in "${existing_engines[@]}"; do
@@ -1517,12 +1549,7 @@ for stale_engine in "${existing_engines[@]}"; do
 done
 step plugin ok "Update engine installed"
 
-# Install Uninstaller to App Support (Not Plugin Dir)
-echo "Updating Uninstaller..."
-if ! install_project_file "uninstall.sh" "$APP_DIR/uninstall.sh"; then
-    step uninstaller fail "The uninstaller could not be installed"
-    exit 1
-fi
+mv -f "$STAGE_DIR/uninstall.sh" "$APP_DIR/uninstall.sh"
 chmod +x "$APP_DIR/uninstall.sh"
 step uninstaller ok "Uninstaller installed"
 
