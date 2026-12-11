@@ -49,7 +49,6 @@ Options:
               Homebrew is never installed - a Mac without it exits 3 instead. Progress is printed as machine
               readable STEP|<id>|<state>|<text> lines alongside the normal
               output; <state> is one of start, ok, fail, skip.
-              This is what MacUpdaterGuide.app runs from its setup sheet.
   -h, --help  Show this help and exit.
 
 Exit codes: 0 success, 2 bad usage, 3 Homebrew is missing, 1 anything else.
@@ -81,8 +80,7 @@ while (( $# > 0 )); do
     esac
 done
 
-# One line of progress a caller can parse, for the app driving this script
-# from a setup sheet with no terminal to read.
+# One line of progress a non-interactive caller can parse.
 #
 # Deliberately a separate channel from the prose above and below it: that text
 # is written for a person watching a terminal and changes whenever the wording
@@ -267,16 +265,16 @@ download_verified() {
     local tmp_file=""
     local rc=0
 
-    tmp_file="$(mktemp "${TMPDIR:-/tmp}/${file_name}.XXXXXX")" || return 1
+    tmp_file="$(mktemp "${TMPDIR:-/tmp}/msu-${file_name:t}.XXXXXX")" || return 1
 
     if download_with_failover "$file_name" "$tmp_file" && \
        verify_download "$file_name" "$tmp_file" "$want_header"; then
         mv "$tmp_file" "$output_path" || rc=1
     else
         rc=1
-        rm -f "$tmp_file"
     fi
 
+    (( rc == 0 )) || rm -f "$tmp_file"
     return $rc
 }
 
@@ -292,14 +290,16 @@ install_project_file() {
     local output_path="$2"
     local want_header="${3:-}"
     local src="$SCRIPT_DIR/$file_name"
-    local rc=0
-
     if (( ! LOCAL_MODE )); then
-        download_verified "$file_name" "$output_path" "$want_header" || rc=$?
-        return $rc
-    fi
-
-    if [[ ! -f "$src" ]]; then
+        if download_verified "$file_name" "$output_path" "$want_header"; then
+            echo "Verified and installed $file_name."
+            return 0
+        fi
+        [[ -f "$src" ]] || return 1
+        echo "${fg[yellow]}$file_name unavailable or unverified remotely - using the local copy from $SCRIPT_DIR.${reset_color}"
+        [[ "$src" -ef "$output_path" ]] || cp "$src" "$output_path"
+        return $?
+    elif [[ ! -f "$src" ]]; then
         echo "${fg[red]}❌ --local: $file_name does not exist in $SCRIPT_DIR.${reset_color}"
         return 1
     fi
@@ -700,6 +700,8 @@ EXISTING_BRANCH=""
 EXISTING_AUTOSTART=""
 EXISTING_CLEANUP=""
 EXISTING_AUTO_INSTALL=""
+EXISTING_OTHER_SOURCES_ENABLED=""
+EXISTING_OTHER_SOURCES_LIST=""
 EXISTING_CODEBERG_USERNAME=""
 
 if [[ -f "$CONFIG_FILE" ]]; then
@@ -709,6 +711,8 @@ if [[ -f "$CONFIG_FILE" ]]; then
     EXISTING_AUTOSTART=$(read_existing_setting "AUTOSTART" || true)
     EXISTING_CLEANUP=$(read_existing_setting "CLEANUP_ENABLED" || true)
     EXISTING_AUTO_INSTALL=$(read_existing_setting "AUTO_INSTALL_APPS" || true)
+    EXISTING_OTHER_SOURCES_ENABLED=$(read_existing_setting "OTHER_SOURCES_ENABLED" || true)
+    EXISTING_OTHER_SOURCES_LIST=$(read_existing_setting "OTHER_SOURCES_LIST" || true)
     EXISTING_CODEBERG_USERNAME=$(read_existing_setting "CODEBERG_USERNAME" || true)
 
     echo "${fg[green]}✓${reset_color} Existing configuration found - your settings will be kept."
@@ -1382,6 +1386,9 @@ WRITE_CLEANUP="1"
 WRITE_AUTO_INSTALL="0"
 [[ "$EXISTING_AUTO_INSTALL" == "1" ]] && WRITE_AUTO_INSTALL="1"
 
+WRITE_OTHER_SOURCES_ENABLED="1"
+[[ "$EXISTING_OTHER_SOURCES_ENABLED" == "0" ]] && WRITE_OTHER_SOURCES_ENABLED="0"
+
 # Write configuration file
 cat > "$CONFIG_FILE" << EOF
 # Mac Software Manager Configuration
@@ -1409,6 +1416,12 @@ CLEANUP_ENABLED="$WRITE_CLEANUP"
 # developer Team ID and Gatekeeper, but it does replace a running application.
 AUTO_INSTALL_APPS="$WRITE_AUTO_INSTALL"
 
+# Include packages from sources such as npm, pipx and Cargo (1=Enabled, 0=Disabled)
+OTHER_SOURCES_ENABLED="$WRITE_OTHER_SOURCES_ENABLED"
+
+# Sources to list, separated by commas (blank = all)
+OTHER_SOURCES_LIST="$EXISTING_OTHER_SOURCES_LIST"
+
 # Codeberg username for the backup mirror (blank = GitHub only, no dual-source
 # verification). Set from the "Failover Mirror" prompt earlier in this script.
 CODEBERG_USERNAME="$CODEBERG_USERNAME"
@@ -1433,12 +1446,7 @@ mkdir -p "$APP_DIR/lib"
 LIB_INSTALL_FAILED=0
 for lib_name in "${LIB_NAMES[@]}"; do
     lib_file="lib/${lib_name}.sh"
-    if install_project_file "$lib_file" "$APP_DIR/$lib_file"; then
-        :
-    elif (( ! LOCAL_MODE )) && [[ -f "./$lib_file" ]]; then
-        echo "${fg[yellow]}$lib_file unavailable or unverified remotely - using the local copy from this installer.${reset_color}"
-        cp "./$lib_file" "$APP_DIR/$lib_file"
-    else
+    if ! install_project_file "$lib_file" "$APP_DIR/$lib_file"; then
         echo "${fg[red]}❌ Critical Error: No verified source found for $lib_file.${reset_color}"
         LIB_INSTALL_FAILED=1
     fi
@@ -1465,37 +1473,33 @@ existing_engines=("$APP_DIR"/update_system.*.sh(Nom))
 
 TARGET_PLUGIN="$APP_DIR/update_system.1h.sh"
 
+if ! install_project_file "update_system.1h.sh" "$TARGET_PLUGIN" "bitbar.title"; then
+    echo "${fg[red]}❌ Critical Error: No verified source found for the engine.${reset_color}"
+    step plugin fail "No verified source found for the update engine"
+    exit 1
+fi
+chmod +x "$TARGET_PLUGIN"
+
 for stale_engine in "${existing_engines[@]}"; do
     if [[ "$stale_engine" != "$TARGET_PLUGIN" ]]; then
         echo "${fg[yellow]}Removing superseded engine copy: ${stale_engine:t}${reset_color}"
         rm -f "$stale_engine"
     fi
 done
-
-if install_project_file "update_system.1h.sh" "$TARGET_PLUGIN" "bitbar.title"; then
-    (( LOCAL_MODE )) || echo "Latest version downloaded and verified."
-elif (( ! LOCAL_MODE )) && [[ -f "./update_system.1h.sh" ]]; then
-    echo "${fg[yellow]}Remote copy unavailable or unverified - using the local copy from this installer.${reset_color}"
-    cp "./update_system.1h.sh" "$TARGET_PLUGIN"
-else
-    echo "${fg[red]}❌ Critical Error: No verified source found for the engine.${reset_color}"
-    step plugin fail "No verified source found for the update engine"
-    exit 1
-fi
-chmod +x "$TARGET_PLUGIN"
 step plugin ok "Update engine installed"
 
 # Install Uninstaller to App Support (Not Plugin Dir)
 echo "Updating Uninstaller..."
 if ! install_project_file "uninstall.sh" "$APP_DIR/uninstall.sh"; then
-    (( ! LOCAL_MODE )) && [[ -f "./uninstall.sh" ]] && cp "./uninstall.sh" "$APP_DIR/uninstall.sh"
+    step uninstaller fail "The uninstaller could not be installed"
+    exit 1
 fi
 chmod +x "$APP_DIR/uninstall.sh"
 step uninstaller ok "Uninstaller installed"
 
-# Backup Setup Script to App Support
+# Back up the setup script unless this is the already-installed copy.
 echo "Backing up Setup Wizard..."
-cp "$0" "$APP_DIR/setup_mac.sh"
+[[ "$0" -ef "$APP_DIR/setup_mac.sh" ]] || cp "$0" "$APP_DIR/setup_mac.sh"
 chmod +x "$APP_DIR/setup_mac.sh"
 
 # This script no longer touches login items. Starting at login is the app's

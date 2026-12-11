@@ -170,6 +170,8 @@ UPDATE_BRANCH="main"
 AUTOSTART="0"
 CLEANUP_ENABLED="0"
 AUTO_INSTALL_APPS="1"
+OTHER_SOURCES_ENABLED="0"
+OTHER_SOURCES_LIST="npm,pipx"
 CODEBERG_USERNAME="someone"
 EOF
 
@@ -182,7 +184,67 @@ EOF
     assert_contains 'AUTOSTART="0"' "$output"
     assert_contains 'CLEANUP_ENABLED="0"' "$output"
     assert_contains 'AUTO_INSTALL_APPS="1"' "$output"
+    assert_contains 'OTHER_SOURCES_ENABLED="0"' "$output"
+    assert_contains 'OTHER_SOURCES_LIST="npm,pipx"' "$output"
     assert_contains 'CODEBERG_USERNAME="someone"' "$output"
+}
+
+@test "setup installs verified remote libraries from outside the checkout" {
+    local app_dir="$TEST_HOME/Library/Application Support/MacSoftwareUpdater"
+    local bin="$BATS_TEST_TMPDIR/bin"
+    mkdir -p "$app_dir" "$bin"
+    printf 'MAS_ENABLED="0"\n' > "$app_dir/settings.conf"
+    cat > "$bin/curl" <<'EOF'
+#!/bin/bash
+url=""
+output=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        https://raw.githubusercontent.com/*/main/*) url="$1" ;;
+        -o) shift; output="$1" ;;
+    esac
+    shift
+done
+[ -n "$url" ] || exit 1
+file="$MSU_SETUP_FIXTURE/${url#*/main/}"
+if [ -n "$output" ]; then
+    cp "$file" "$output"
+else
+    cat "$file"
+fi
+EOF
+    chmod +x "$bin/curl"
+
+    cd "$BATS_TEST_TMPDIR"
+    run env HOME="$TEST_HOME" PATH="$bin:/usr/bin:/bin" MSU_SETUP_FIXTURE="$REPO_ROOT" \
+        zsh "$REPO_SETUP_SCRIPT" --unattended < /dev/null
+
+    [ "$status" -eq 0 ]
+    assert_contains "Verified and installed lib/utils.sh." "$output"
+    refute_contains "using the local copy" "$output"
+    cmp "$REPO_ROOT/lib/utils.sh" "$app_dir/lib/utils.sh"
+}
+
+@test "setup falls back to files next to the script and can rerun the installed copy" {
+    local app_dir="$TEST_HOME/Library/Application Support/MacSoftwareUpdater"
+    local bin="$BATS_TEST_TMPDIR/bin"
+    mkdir -p "$app_dir" "$bin"
+    printf 'MAS_ENABLED="0"\n' > "$app_dir/settings.conf"
+    printf '#!/bin/sh\nexit 1\n' > "$bin/curl"
+    chmod +x "$bin/curl"
+
+    cd "$BATS_TEST_TMPDIR"
+    run env HOME="$TEST_HOME" PATH="$bin:/usr/bin:/bin" \
+        zsh "$REPO_SETUP_SCRIPT" --unattended < /dev/null
+
+    [ "$status" -eq 0 ]
+    assert_contains "using the local copy" "$output"
+    cmp "$REPO_ROOT/lib/utils.sh" "$app_dir/lib/utils.sh"
+
+    run env HOME="$TEST_HOME" zsh "$app_dir/setup_mac.sh" --local --unattended < /dev/null
+
+    [ "$status" -eq 0 ]
+    assert_contains "STEP|done|ok|" "$output"
 }
 
 @test "setup_mac.sh --unattended never prints the interactive banner" {
