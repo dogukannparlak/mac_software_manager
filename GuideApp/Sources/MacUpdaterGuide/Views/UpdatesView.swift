@@ -221,7 +221,7 @@ struct UpdatesView: View {
 
             Spacer(minLength: 0)
 
-            if !toolkit.snapshot.isEmpty || !otherUpdates.isEmpty {
+            if toolkit.canUpdateEverything(otherPackages: otherUpdates) {
                 Button {
                     toolkit.updateEverything(otherPackages: otherUpdates)
                 } label: {

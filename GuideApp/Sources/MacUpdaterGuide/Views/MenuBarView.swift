@@ -45,7 +45,7 @@ struct MenuBarView: View {
 
             if !toolkit.isToolkitInstalled {
                 notInstalled
-            } else if toolkit.snapshot.items.isEmpty {
+            } else if totalPending == 0 {
                 emptyState
             } else {
                 updateList
@@ -84,21 +84,20 @@ struct MenuBarView: View {
     }
 
     private var headerSymbol: String {
-        !toolkit.snapshot.isEmpty ? "arrow.down.circle.fill" : "checkmark.circle.fill"
+        totalPending > 0 ? "arrow.down.circle.fill" : "checkmark.circle.fill"
     }
 
     private var headerTint: Color {
-        !toolkit.snapshot.isEmpty ? .orange : .green
+        totalPending > 0 ? .orange : .green
     }
 
     private var headerTitle: String {
-        let count = toolkit.snapshot.count
-        if count == 0 {
+        if totalPending == 0 {
             return UIStrings.everythingUpToDate[loc.language]
         }
         return String(
             format: UIStrings.updatesWaitingFormat[loc.language],
-            count
+            totalPending
         )
     }
 
@@ -159,6 +158,25 @@ struct MenuBarView: View {
                         subgroup(title: group.category.label[loc.language], symbol: group.category.symbol, items: group.items)
                     }
                 }
+
+                if !otherUpdateGroups.isEmpty {
+                    domainHeader(title: UIStrings.otherSourcesSection[loc.language], symbol: "square.stack.3d.up")
+                    ForEach(otherUpdateGroups, id: \.source) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            subgroupHeader(title: group.source.label[loc.language], symbol: group.source.symbol)
+                            ForEach(group.packages) { package in
+                                if let latestVersion = package.latestVersion {
+                                    MenuBarUpdateRow(
+                                        symbol: package.source.symbol,
+                                        name: package.name,
+                                        currentVersion: package.version,
+                                        newVersion: latestVersion
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
             .padding(.vertical, 12)
         }
@@ -174,7 +192,7 @@ struct MenuBarView: View {
     /// links to, so a category/source subgroup below reads as "which section
     /// of the app would I find this in", not an unfamiliar new taxonomy.
     private func domainHeader(title: String, symbol: String) -> some View {
-        Label(title.uppercased(), systemImage: symbol)
+        Label(title.uppercased(with: Locale(identifier: loc.language.rawValue)), systemImage: symbol)
             .font(.caption.weight(.bold))
             .padding(.horizontal, 14)
     }
@@ -183,15 +201,25 @@ struct MenuBarView: View {
     /// CLI tool group - whichever the caller passes in.
     private func subgroup(title: String, symbol: String, items: [UpdateItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title.uppercased(), systemImage: symbol)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 14)
+            subgroupHeader(title: title, symbol: symbol)
 
             ForEach(items) { item in
-                UpdateRow(item: item)
+                MenuBarUpdateRow(
+                    symbol: item.source.symbol,
+                    name: item.name,
+                    currentVersion: item.currentVersion,
+                    newVersion: item.newVersion,
+                    link: item.link
+                )
             }
         }
+    }
+
+    private func subgroupHeader(title: String, symbol: String) -> some View {
+        Label(title.uppercased(with: Locale(identifier: loc.language.rawValue)), systemImage: symbol)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
     }
 
     // MARK: - Footer
@@ -200,9 +228,19 @@ struct MenuBarView: View {
     /// part of "Update Everything" (`ToolkitController.updateEverything`).
     private var otherUpdates: [OtherPackage] { inventory.otherPackages.filter(\.isOutdated) }
 
+    private var totalPending: Int { toolkit.snapshot.count + otherUpdates.count }
+
+    private var otherUpdateGroups: [(source: PackageSource, packages: [OtherPackage])] {
+        Dictionary(grouping: otherUpdates, by: \.source)
+            .map { source, packages in
+                (source: source, packages: packages.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+            }
+            .sorted { $0.source.sortRank < $1.source.sortRank }
+    }
+
     private var footer: some View {
         VStack(spacing: 0) {
-            if !toolkit.snapshot.isEmpty || !otherUpdates.isEmpty {
+            if toolkit.canUpdateEverything(otherPackages: otherUpdates) {
                 MenuActionButton(
                     title: UIStrings.updateEverything[loc.language],
                     symbol: "arrow.triangle.2.circlepath",
@@ -210,21 +248,21 @@ struct MenuBarView: View {
                 ) {
                     toolkit.updateEverything(otherPackages: otherUpdates)
                 }
+            }
 
+            if totalPending > 0 {
                 // A real native NSMenu flyout, not more SwiftUI - system
                 // chrome, hover highlighting and outside-click dismissal all
                 // come for free that way, matching every other macOS menu.
                 // It stays a quick glance/one-tap-update list; the full
                 // per-row progress bars and queueing live in the Updates
                 // page, one tap away via its own "Open Full App" row.
-                if !toolkit.snapshot.isEmpty {
-                    MenuActionButton(
-                        title: String(format: UIStrings.pendingUpdatesFormat[loc.language], toolkit.snapshot.count),
-                        symbol: "list.bullet.rectangle",
-                        showsDisclosure: true
-                    ) {
-                        showPendingUpdatesMenu()
-                    }
+                MenuActionButton(
+                    title: String(format: UIStrings.pendingUpdatesFormat[loc.language], totalPending),
+                    symbol: "list.bullet.rectangle",
+                    showsDisclosure: true
+                ) {
+                    showPendingUpdatesMenu()
                 }
             }
 
@@ -286,8 +324,11 @@ struct MenuBarView: View {
         .padding(.vertical, 8)
     }
 
-    // MARK: - Pending Updates flyout (native NSMenu)
+}
 
+// MARK: - Pending Updates flyout (native NSMenu)
+
+extension MenuBarView {
     /// Pops a real `NSMenu` at the mouse location - system-drawn chrome,
     /// hover highlighting and outside-click dismissal, the same as any other
     /// macOS menu, rather than another SwiftUI popover pretending to be one.
@@ -321,6 +362,8 @@ struct MenuBarView: View {
             }
         }
 
+        addOtherUpdates(to: menu)
+
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: UIStrings.openFullApp[loc.language], symbol: "macwindow") {
             navigation.show(.updates)
@@ -331,8 +374,25 @@ struct MenuBarView: View {
         return menu
     }
 
+    private func addOtherUpdates(to menu: NSMenu) {
+        let groups = otherUpdateGroups
+        guard !groups.isEmpty else { return }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        addSectionHeader(UIStrings.otherSourcesSection[loc.language], to: menu)
+        // Individual updates from these sources use the controls in the main window.
+        for package in groups.flatMap(\.packages) {
+            guard let latestVersion = package.latestVersion else { continue }
+            let title = "\(package.name)  \(package.version) → \(latestVersion)"
+            menu.addItem(readOnlyMenuItem(title: title, symbol: package.source.symbol))
+        }
+    }
+
     private func addSectionHeader(_ title: String, to menu: NSMenu) {
-        let header = NSMenuItem(title: title.uppercased(), action: nil, keyEquivalent: "")
+        let header = NSMenuItem(
+            title: title.uppercased(with: Locale(identifier: loc.language.rawValue)),
+            action: nil,
+            keyEquivalent: ""
+        )
         header.isEnabled = false
         menu.addItem(header)
     }
@@ -360,12 +420,15 @@ struct MenuBarView: View {
             }
         }
 
-        let plain = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        plain.isEnabled = false
-        plain.image = NSImage(systemSymbolName: item.source.symbol, accessibilityDescription: nil)
-        return plain
+        return readOnlyMenuItem(title: title, symbol: item.source.symbol)
     }
 
+    private func readOnlyMenuItem(title: String, symbol: String) -> NSMenuItem {
+        let plain = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        plain.isEnabled = false
+        plain.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return plain
+    }
 }
 
 /// `NSMenuItem` has no closure-based action, only target/action - this fills
@@ -385,60 +448,6 @@ private final class ClosureMenuItem: NSMenuItem {
     }
 
     @objc private func invoke() { handler() }
-}
-
-/// One pending update. Selecting it opens the publisher's page - the menu
-/// itself never installs anything.
-private struct UpdateRow: View {
-    @Environment(\.openURL) private var openURL
-
-    let item: UpdateItem
-
-    @State private var isHovering = false
-
-    var body: some View {
-        Button {
-            if let link = item.link { openURL(link) }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: item.source.symbol)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.name)
-                        .font(.callout)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-
-                    Text("\(item.currentVersion)  →  \(item.newVersion)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 0)
-
-                if item.link != nil, isHovering {
-                    Image(systemName: "arrow.up.right")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isHovering ? Color.primary.opacity(0.08) : .clear)
-            }
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 6)
-        .onHover { isHovering = $0 }
-        .help(item.link?.absoluteString ?? item.name)
-    }
 }
 
 /// Menu-style row button, matching the look of macOS menu items.

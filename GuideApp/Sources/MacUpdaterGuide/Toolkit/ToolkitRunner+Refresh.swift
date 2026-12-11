@@ -30,6 +30,14 @@ extension ToolkitController {
         }
     }
 
+    func canUpdateEverything(otherPackages: [OtherPackage]) -> Bool {
+        if preferences.runUpdatesInTerminal {
+            return snapshot.items.contains { $0.usesHomebrewLock || $0.source == .appStore }
+        }
+        return snapshot.items.contains(where: \.canUpdateInApp)
+            || otherPackages.contains { $0.isOutdated && $0.isUpdatable }
+    }
+
     /// "Update Everything".
     ///
     /// Background mode presses every row's own Update button: each
@@ -53,6 +61,7 @@ extension ToolkitController {
     /// per package would be a wall of terminals - and that run covers
     /// Homebrew and the App Store only.
     func updateEverything(otherPackages: [OtherPackage] = []) {
+        guard canUpdateEverything(otherPackages: otherPackages) else { return }
         if preferences.runUpdatesInTerminal {
             launchUpdate(scope: "all")
             return
