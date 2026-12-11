@@ -289,6 +289,7 @@ extension UIStrings {
     static let openPermissionPane = Localized("Open Settings", "İzni Aç")
     static let permStatusAllowed = Localized("Allowed", "Açık")
     static let permStatusOff = Localized("Off", "Kapalı")
+    static let permStatusCheck = Localized("Check in Settings", "Ayarlardan kontrol et")
 
     static let permAppManagement = Localized("App Management", "Uygulama Yönetimi")
     static let permAppManagementHelp = Localized(
