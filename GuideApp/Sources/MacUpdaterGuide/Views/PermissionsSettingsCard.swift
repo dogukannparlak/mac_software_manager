@@ -121,12 +121,19 @@ enum SystemPermissionProbe {
         let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         let probePaths = [
             "\(home)/Library/Application Support/com.apple.TCC/TCC.db",
-            "\(home)/Library/Safari/Bookmarks.plist"
+            "\(home)/Library/Safari/Bookmarks.plist",
+            "\(home)/Library/Safari/CloudTabs.db"
         ]
+        var sawExisting = false
         for path in probePaths where FileManager.default.fileExists(atPath: path) {
-            return FileManager.default.isReadableFile(atPath: path) ? .granted : .denied
+            sawExisting = true
+            let fd = open(path, O_RDONLY)
+            if fd >= 0 {
+                close(fd)
+                return .granted
+            }
         }
-        return .unknown
+        return sawExisting ? .denied : .unknown
     }
 }
 
@@ -239,7 +246,12 @@ struct PermissionsSettingsCard: View {
                 .padding(.vertical, 1)
                 .background(Capsule().fill(Color.orange.opacity(0.14)))
         case .unknown:
-            EmptyView()
+            Text(UIStrings.permStatusCheck[loc.language])
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color.secondary.opacity(0.12)))
         }
     }
 

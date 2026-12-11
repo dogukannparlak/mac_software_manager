@@ -289,7 +289,11 @@ extension UIStrings {
     static let openPermissionPane = Localized("Open Settings", "İzni Aç")
     static let permStatusAllowed = Localized("Allowed", "Açık")
     static let permStatusOff = Localized("Off", "Kapalı")
-    static let permStatusCheck = Localized("Check in Settings", "Ayarlardan kontrol et")
+    static let permStatusCheck = Localized("Managed in Settings", "Ayarlardan yönetilir")
+    static let permFullDiskAccessHelp = Localized(
+        "Only needed if system-protected app bundles or caches report access denials. Requires restarting the app after enabling.",
+        "Yalnızca sistem korumalı uygulama paketleri veya önbellekler erişim hatası verirse gerekir. Açtıktan sonra uygulamayı yeniden başlatın."
+    )
 
     static let permAppManagement = Localized("App Management", "Uygulama Yönetimi")
     static let permAppManagementHelp = Localized(
@@ -307,8 +311,4 @@ extension UIStrings {
         "Yeni güncelleme bulunduğunda veya işlem bittiğinde macOS bildirimi gösterir."
     )
     static let permFullDiskAccess = Localized("Full Disk Access (Optional)", "Tam Disk Erişimi (İsteğe Bağlı)")
-    static let permFullDiskAccessHelp = Localized(
-        "Only needed if system-protected app bundles or caches report access denials.",
-        "Yalnızca sistem korumalı uygulama paketleri veya önbellekler erişim hatası verirse gerekir."
-    )
 }
