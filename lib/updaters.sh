@@ -259,9 +259,9 @@ check_manual_app_version() {
     # Try mdls (Spotlight metadata) as primary source
     local local_ver=$(mdls -name kMDItemVersion -raw "$local_path" 2>/dev/null)
 
-    # Fallback to defaults read (Info.plist) if mdls is empty, null or fails
+    # Fallback to plutil (Info.plist) if mdls is empty, null or fails
     if [[ -z "$local_ver" || "$local_ver" == "(null)" ]]; then
-        local_ver=$(defaults read "$local_path/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null)
+        local_ver=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$local_path/Contents/Info.plist" 2>/dev/null)
     fi
 
     # Final validation of local version string
@@ -283,9 +283,12 @@ check_manual_app_version() {
     # Validate if version was retrieved
     if [[ -z "$remote_ver" ]]; then return; fi
 
-    # Compare versions using zsh is-at-least function
-    if [[ "$local_ver" != "$remote_ver" ]]; then
-        if ! is-at-least "$remote_ver" "$local_ver"; then
+    # Normalize and compare versions using zsh is-at-least function
+    local norm_local norm_remote
+    norm_local=$(normalize_version "$local_ver") || norm_local="$local_ver"
+    norm_remote=$(normalize_version "$remote_ver") || norm_remote="$remote_ver"
+    if [[ "$norm_local" != "$norm_remote" ]]; then
+        if ! is-at-least "$norm_remote" "$norm_local"; then
             echo "$app_name|$local_ver|$remote_ver|$app_id"
         fi
     fi

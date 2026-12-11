@@ -873,6 +873,17 @@ migration_finish() {
     if [[ "$state" == "ok" ]]; then
         echo "🗂️ Refreshing cached data..."
         collect_cache_for_item "cask" "$token"
+        if [[ -f "$CACHE_DIR/$MIGRATION_CACHE_KEY" ]] && acquire_lock "cache" "$CACHE_LOCK_WAIT"; then
+            local existing="" filtered="" line=""
+            existing="$(cache_get "$MIGRATION_CACHE_KEY")"
+            for line in "${(@f)existing}"; do
+                [[ -n "$line" ]] || continue
+                [[ "$line" == "${MIGRATION_FORMAT_VERSION}|${app_name}|"* ]] && continue
+                filtered+="${line}"$'\n'
+            done
+            cache_put "$MIGRATION_CACHE_KEY" "${filtered%$'\n'}" || true
+            release_lock "cache"
+        fi
     fi
 
     migration_report "$app_name" "$token" "$mode" "$state" "$reason" "$old_ver" "$new_ver"
@@ -880,7 +891,11 @@ migration_finish() {
     if (( was_running )); then
         echo "   Restarting $app_name..."
         sleep 1
-        open -a "$app_name" 2>/dev/null || echo "   Could not restart $app_name automatically."
+        if [[ -n "$app_path" && -d "$app_path" ]]; then
+            open "$app_path" 2>/dev/null || open -a "$app_name" 2>/dev/null || echo "   Could not restart $app_name automatically."
+        else
+            open -a "$app_name" 2>/dev/null || echo "   Could not restart $app_name automatically."
+        fi
     fi
 
     return 0

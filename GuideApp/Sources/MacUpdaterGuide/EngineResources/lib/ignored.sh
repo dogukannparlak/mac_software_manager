@@ -8,7 +8,7 @@ load_ignored_cache() {
         while IFS='|' read -r type id name || [[ -n "$type" ]]; do
             # Aggressive cleaning for type keeps only alphanumeric characters
             # Removes BOM spaces non breaking spaces tabs
-            local clean_type=$(echo "$type" | tr -cd '[:alnum:]')
+            local clean_type=$(print -r -- "$type" | tr -cd '[:alnum:]')
 
             # ID sanitising depends on the source. App Store IDs are numeric,
             # but cask tokens ("cursor") and Sparkle app names ("AltTab") are
@@ -19,9 +19,9 @@ load_ignored_cache() {
             # menu output on the second loop iteration.
             local clean_id=""
             if [[ "$clean_type" == "mas" ]]; then
-                clean_id=$(echo "$id" | tr -cd '0-9')
+                clean_id=$(print -r -- "$id" | tr -cd '0-9')
             else
-                clean_id=$(echo "$id" | tr -d '\r\n|' | tr -cd '[:alnum:] ._@+-')
+                clean_id=$(print -r -- "$id" | tr -d '\r\n|' | tr -cd '[:alnum:] ._@+-')
                 # Trim surrounding whitespace
                 clean_id="${clean_id#"${clean_id%%[![:space:]]*}"}"
                 clean_id="${clean_id%"${clean_id##*[![:space:]]}"}"
@@ -34,7 +34,7 @@ load_ignored_cache() {
             local clean_key="${clean_type}|${clean_id}"
 
             # Value in the map is now the NAME stripped of newlines
-            local clean_name=$(echo "${name:-$id}" | tr -d '\r\n')
+            local clean_name=$(print -r -- "${name:-$id}" | tr -d '\r\n')
 
             IGNORED_APPS_MAP[$clean_key]="$clean_name"
         done < "$IGNORED_FILE"

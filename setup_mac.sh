@@ -516,7 +516,7 @@ app_process_name() {
     local exec_name=""
 
     if [[ -f "$plist" ]]; then
-        exec_name=$(defaults read "$plist" CFBundleExecutable 2>/dev/null || true)
+        exec_name=$(/usr/bin/plutil -extract CFBundleExecutable raw -o - "$plist" 2>/dev/null || true)
     fi
 
     print -r -- "${exec_name:-$app_name}"
@@ -943,9 +943,9 @@ elif ask_confirmation "Do you want to run the application migration? (Scanning a
         # Get local version
         if [[ "$ENABLE_VERSION_SCAN" -eq 1 ]]; then
             app_version=$(mdls -name kMDItemVersion -raw "$app_path" 2>/dev/null | tr -d '"' || echo "")
-            # Fallback to defaults read if mdls fails or returns (null) - Spotlight dependency
+            # Fallback to plutil if mdls fails or returns (null) - Spotlight dependency
             if [[ -z "$app_version" || "$app_version" == "(null)" ]]; then
-                app_version=$(defaults read "$app_path/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || echo "")
+                app_version=$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$app_path/Contents/Info.plist" 2>/dev/null || echo "")
             fi
 
             if [[ -n "$app_version" ]]; then

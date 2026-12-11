@@ -175,14 +175,23 @@ verify_app_replacement() {
         *) echo "   • Sparkle EdDSA signature not checked (no key, no signature, or no OpenSSL 3)" ;;
     esac
 
-    # 5. The bundle must actually be the version the feed advertised
-    downloaded_version=$(plist_value "$downloaded_app/Contents/Info.plist" CFBundleShortVersionString) || downloaded_version=""
-    downloaded_version=$(normalize_version "$downloaded_version") || downloaded_version=""
-    if [[ -n "$expected_version" && -n "$downloaded_version" && "$downloaded_version" != "$expected_version" ]]; then
-        echo "❌ Version mismatch: feed promised $expected_version, archive contains $downloaded_version."
+    # 5. Bundle identifier must match when both bundles declare one
+    local installed_bundle_id="" downloaded_bundle_id=""
+    installed_bundle_id=$(plist_value "$installed_app/Contents/Info.plist" CFBundleIdentifier) || installed_bundle_id=""
+    downloaded_bundle_id=$(plist_value "$downloaded_app/Contents/Info.plist" CFBundleIdentifier) || downloaded_bundle_id=""
+    if [[ -n "$installed_bundle_id" && -n "$downloaded_bundle_id" && "$installed_bundle_id" != "$downloaded_bundle_id" ]]; then
+        echo "❌ Bundle identifier mismatch: installed is $installed_bundle_id, archive contains $downloaded_bundle_id."
         return 1
     fi
-    echo "   ✓ Version is $downloaded_version"
+
+    # 6. The bundle must actually be the version the feed advertised
+    downloaded_version=$(plist_value "$downloaded_app/Contents/Info.plist" CFBundleShortVersionString) || downloaded_version=""
+    downloaded_version=$(normalize_version "$downloaded_version") || downloaded_version=""
+    if [[ -n "$expected_version" && ( -z "$downloaded_version" || "$downloaded_version" != "$expected_version" ) ]]; then
+        echo "❌ Version mismatch: feed promised $expected_version, archive contains ${downloaded_version:-<unknown>}."
+        return 1
+    fi
+    echo "   ✓ Version is ${downloaded_version:-<unspecified>}"
 
     return 0
 }
@@ -208,7 +217,7 @@ extract_app_from_archive() {
             hdiutil attach -nobrowse -readonly -noverify -mountpoint "$mountpoint" \
                 "$archive" >/dev/null 2>&1 || return 1
 
-            found=("$mountpoint"/*.app(N))
+            found=("$mountpoint"/*.app(N) "$mountpoint"/*/*.app(N))
             if (( ${#found[@]} == 1 )); then
                 ditto "${found[1]}" "$extract_dir/${found[1]:t}" 2>/dev/null
             fi
