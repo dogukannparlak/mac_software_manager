@@ -259,6 +259,7 @@ struct MenuBarView: View {
                 ) {
                     toolkit.updateEverything(otherPackages: otherUpdates)
                 }
+                .disabled(toolkit.hasActiveBulkRun)
             }
 
             if totalPending > 0 {

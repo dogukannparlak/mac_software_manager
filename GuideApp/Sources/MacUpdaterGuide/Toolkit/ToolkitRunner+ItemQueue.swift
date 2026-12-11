@@ -362,11 +362,15 @@ extension ToolkitController {
     /// two-line Homebrew error could be). The banner keeps that
     /// reason afterwards either way.
     func scheduleStatusClear(for id: String) {
+        statusClearTasks[id]?.cancel()
         let seconds: Double = itemStatuses[id] == .failed ? 30 : 3
-        Task { [weak self] in
+        statusClearTasks[id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
             await MainActor.run {
-                guard let self, self.itemStatuses[id] != .updating, self.itemStatuses[id] != .queued else { return }
+                guard let self else { return }
+                self.statusClearTasks[id] = nil
+                guard self.itemStatuses[id] != .updating, self.itemStatuses[id] != .queued else { return }
                 self.itemStatuses[id] = nil
                 self.itemFailureReasons[id] = nil
                 self.recentItemsByID[id] = nil

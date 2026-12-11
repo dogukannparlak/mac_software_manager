@@ -246,6 +246,7 @@ struct UpdatesView: View {
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)
+                .disabled(toolkit.hasActiveBulkRun)
             }
         }
     }

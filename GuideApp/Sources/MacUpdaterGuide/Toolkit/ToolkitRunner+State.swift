@@ -141,6 +141,10 @@ extension ToolkitController {
     /// `ProgressWatch.startupTimeout` to write its first line (a terminal
     /// window has to open, `acquire_lock` can block for 20 seconds), and only
     /// after it has been seen does silence mean the run is over.
+    var hasActiveBulkRun: Bool {
+        progressTask != nil || bulkRunToken != nil
+    }
+
     func startProgressWatch() -> ProgressWatch.Run? {
         guard progressTask == nil, bulkRunToken == nil else { return nil }
 
