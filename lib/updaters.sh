@@ -122,13 +122,14 @@ brew_is_outdated() {
 # stderr is replayed after each attempt (the app reads it for the failure
 # reason); stdout is untouched and live. Waits 5s, then 10s; BREW_LOCK_RETRY_DELAY=0 in tests.
 brew_upgrade_retrying() {
-    local id="$1" type="$2" kind_flag="--formula" attempt=1 max=3 rc errf
-    [[ "$type" == "cask" ]] && kind_flag="--cask"
-    errf="$(mktemp "${TMPDIR:-/tmp}/brew_upgrade_err.XXXXXX")" || { brew upgrade "$kind_flag" -- "$id"; return $?; }
+    local id="$1" type="$2" attempt=1 max=3 rc errf
+    typeset -a kind_flags=(--formula)
+    [[ "$type" == "cask" ]] && kind_flags=(--cask --greedy)
+    errf="$(mktemp "${TMPDIR:-/tmp}/brew_upgrade_err.XXXXXX")" || { brew upgrade "${kind_flags[@]}" -- "$id"; return $?; }
 
     while true; do
         rc=0
-        brew upgrade "$kind_flag" -- "$id" 2> "$errf" || rc=$?
+        brew upgrade "${kind_flags[@]}" -- "$id" 2> "$errf" || rc=$?
         cat "$errf" >&2
         (( rc == 0 )) && break
         if (( attempt < max )) && grep -qE "already in progress|Another active Homebrew" "$errf"; then

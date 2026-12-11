@@ -695,6 +695,15 @@ latest_result_snippet='
     assert_contains "rc=1 calls=1" "$output"
 }
 
+@test "brew_upgrade_retrying passes --greedy for single cask upgrades" {
+    run run_zsh_snippet '
+        brew() { print -r -- "STUB brew $*"; return 0; }
+        brew_upgrade_retrying alt-tab cask
+    '
+    [ "$status" -eq 0 ]
+    assert_contains "STUB brew upgrade --cask --greedy -- alt-tab" "$output"
+}
+
 @test "brew_outdated_normalized drops a leftover .tmp Cellar directory from installed versions" {
     run run_zsh_snippet '
         brew() {
