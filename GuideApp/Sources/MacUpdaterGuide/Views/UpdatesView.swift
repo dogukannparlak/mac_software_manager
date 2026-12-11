@@ -58,6 +58,10 @@ struct UpdatesView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
 
+                if !toolkit.snapshot.sourceStatuses.isEmpty {
+                    SourceStatusStrip(statuses: toolkit.snapshot.sourceStatuses)
+                }
+
                 if let progress = toolkit.progress, progress.state != .done || toolkit.isUpdating {
                     ProgressBanner(
                         progress: progress,

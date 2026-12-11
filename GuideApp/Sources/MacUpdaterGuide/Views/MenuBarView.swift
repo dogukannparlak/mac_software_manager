@@ -71,10 +71,18 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                if totalPending > 0 && toolkit.snapshot.hasQueryFailures {
-                    Text(UIStrings.updateQueryFailed[loc.language])
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if toolkit.snapshot.hasQueryFailures {
+                    let failedNames = toolkit.snapshot.sourceStatuses
+                        .filter(\.failed)
+                        .map { $0.source.label[loc.language] }
+                        .joined(separator: ", ")
+                    Text(
+                        failedNames.isEmpty
+                            ? UIStrings.updateQueryFailed[loc.language]
+                            : "\(UIStrings.updateQueryFailed[loc.language]) (\(failedNames))"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
                 }
             }
 

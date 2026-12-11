@@ -58,15 +58,18 @@ cache_put() {
     print -r -- "$2" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$CACHE_DIR/$key" 2>/dev/null || { rm -f "$tmp"; return 1; }
     case "$key" in
-        brew_outdated|mas_outdated) rm -f "$CACHE_DIR/${key}_query_failed" || true ;;
+        brew_outdated|mas_outdated|app_updates|other_outdated) rm -f "$CACHE_DIR/${key}_query_failed" || true ;;
     esac
 }
 
 # Remember the last successful timestamp before extending the retry TTL.
 cache_record_query_failure() {
     local key="$1"
+    local detail="${2:-}"
+    local payload="$(cache_mtime "$key")"
+    [[ -n "$detail" ]] && payload="${payload}|${detail//$'\n'/ }"
     [[ -f "$CACHE_DIR/${key}_query_failed" ]] ||
-        cache_put "${key}_query_failed" "$(cache_mtime "$key")"
+        cache_put "${key}_query_failed" "$payload"
 }
 
 # Refresh a single entry by running a command and storing its stdout.
@@ -92,7 +95,7 @@ cache_refresh_entry() {
 
     if (( rc != 0 )); then
         case "$key" in
-            brew_outdated|mas_outdated)
+            brew_outdated|mas_outdated|app_updates|other_outdated)
                 cache_record_query_failure "$key" || return 1
                 [[ ! -f "$CACHE_DIR/$key" ]] || touch "$CACHE_DIR/$key"
                 return 0

@@ -72,6 +72,64 @@ struct UpdateItem: Identifiable, Hashable, Sendable {
     }
 }
 
+enum ScanSource: String, CaseIterable, Sendable {
+    case homebrew
+    case appStore
+    case directApps
+    case otherSources
+
+    var cacheKey: String {
+        switch self {
+        case .homebrew: return "brew_outdated"
+        case .appStore: return "mas_outdated"
+        case .directApps: return "app_updates"
+        case .otherSources: return "other_outdated"
+        }
+    }
+
+    var label: Localized {
+        switch self {
+        case .homebrew: return UIStrings.sourceHomebrew
+        case .appStore: return UIStrings.sourceAppStore
+        case .directApps: return UIStrings.sourceDirectApps
+        case .otherSources: return UIStrings.sourceOtherPackages
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .homebrew: return "shippingbox"
+        case .appStore: return "bag"
+        case .directApps: return "sparkles"
+        case .otherSources: return "square.stack.3d.up"
+        }
+    }
+}
+
+struct SourceScanStatus: Identifiable, Equatable, Sendable {
+    var id: String { source.rawValue }
+    let source: ScanSource
+    let lastChecked: Date?
+    let failed: Bool
+    let errorDetail: String?
+
+    static func parse(source: ScanSource, failureLine: String?, fileModified: Date?) -> SourceScanStatus {
+        if let failureLine {
+            let parts = failureLine.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            let timestamp = TimeInterval(parts.first.map(String.init) ?? "") ?? 0
+            let lastGood = timestamp > 0 ? Date(timeIntervalSince1970: timestamp) : nil
+            let detail = parts.count > 1 ? String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            return SourceScanStatus(
+                source: source,
+                lastChecked: lastGood,
+                failed: true,
+                errorDetail: detail?.isEmpty == true ? nil : detail
+            )
+        }
+        return SourceScanStatus(source: source, lastChecked: fileModified, failed: false, errorDetail: nil)
+    }
+}
+
 /// Everything the menu bar shows, read from the cache the shell scripts write.
 struct UpdateSnapshot: Equatable, Sendable {
     var items: [UpdateItem] = []
@@ -79,6 +137,7 @@ struct UpdateSnapshot: Equatable, Sendable {
     var installedCount: Int = 0
     var cacheExists: Bool = false
     var hasQueryFailures = false
+    var sourceStatuses: [SourceScanStatus] = []
 
     var count: Int { items.count }
     var isVerified: Bool { lastCheck != nil && !hasQueryFailures }
@@ -158,16 +217,17 @@ struct UpdateSnapshot: Equatable, Sendable {
         snapshot.installedCount =
             lineCount("brew_casks") + lineCount("brew_formulae") + lineCount("mas_list")
 
-        let updateCaches = ["brew_outdated", "mas_outdated", "manual_updates", "app_updates", "other_outdated"]
-        snapshot.lastCheck = updateCaches.compactMap { key in
-            let failure = contents(of: "\(key)_query_failed").first
-            if let failure {
-                snapshot.hasQueryFailures = true
-                guard let timestamp = TimeInterval(failure), timestamp > 0 else { return nil }
-                return Date(timeIntervalSince1970: timestamp)
-            }
-            return modificationDate(of: key)
-        }.max()
+        snapshot.sourceStatuses = ScanSource.allCases.map { source in
+            let key = source.cacheKey
+            return SourceScanStatus.parse(
+                source: source,
+                failureLine: contents(of: "\(key)_query_failed").first,
+                fileModified: modificationDate(of: key)
+            )
+        }
+        snapshot.hasQueryFailures = snapshot.sourceStatuses.contains(where: \.failed)
+        let manualDate = modificationDate(of: "manual_updates")
+        snapshot.lastCheck = (snapshot.sourceStatuses.compactMap(\.lastChecked) + [manualDate].compactMap { $0 }).max()
 
         return snapshot
     }

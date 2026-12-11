@@ -34,4 +34,27 @@ final class QueueControlTests: XCTestCase {
         XCTAssertFalse(controller.hasQueuedWork)
         controller.endFractionSimulation(for: item.id)
     }
+
+    func testSourceScanStatusParsesHealthyFailedAndDetailPayloads() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let healthy = SourceScanStatus.parse(source: .homebrew, failureLine: nil, fileModified: now)
+        XCTAssertFalse(healthy.failed)
+        XCTAssertEqual(healthy.lastChecked, now)
+        XCTAssertNil(healthy.errorDetail)
+
+        let failedWithLastGood = SourceScanStatus.parse(
+            source: .appStore,
+            failureLine: "1700000000|mas timed out",
+            fileModified: Date(timeIntervalSince1970: 1_700_001_000)
+        )
+        XCTAssertTrue(failedWithLastGood.failed)
+        XCTAssertEqual(failedWithLastGood.lastChecked, now)
+        XCTAssertEqual(failedWithLastGood.errorDetail, "mas timed out")
+
+        let neverSucceeded = SourceScanStatus.parse(source: .directApps, failureLine: "0", fileModified: nil)
+        XCTAssertTrue(neverSucceeded.failed)
+        XCTAssertNil(neverSucceeded.lastChecked)
+        XCTAssertNil(neverSucceeded.errorDetail)
+    }
 }
