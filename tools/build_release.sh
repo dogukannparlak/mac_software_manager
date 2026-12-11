@@ -28,15 +28,26 @@ VERSION="$(<"$REPO_ROOT/VERSION")"
 BASENAME="$APP_NAME-$VERSION-macOS-universal"
 
 DO_CLEAN=0
+ALLOW_DIRTY=0
+SKIP_TESTS=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --clean)    DO_CLEAN=1 ;;
-        --keep-old) DO_CLEAN=0 ;;
-        -h|--help)  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *)          echo "Unknown option: $1  (try --help)" >&2; exit 1 ;;
+        --clean)       DO_CLEAN=1 ;;
+        --keep-old)    DO_CLEAN=0 ;;
+        --allow-dirty) ALLOW_DIRTY=1 ;;
+        --skip-tests)  SKIP_TESTS=1 ;;
+        -h|--help)     sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *)             echo "Unknown option: $1  (try --help)" >&2; exit 1 ;;
     esac
     shift
 done
+
+if (( ! ALLOW_DIRTY )) && command -v git > /dev/null 2>&1; then
+    if [[ -n "$(git -C "$REPO_ROOT" status --porcelain)" ]]; then
+        echo "${fg[red]}❌ Working tree has uncommitted changes. Commit/stash first or pass --allow-dirty.${reset_color}"
+        exit 1
+    fi
+fi
 
 if ! command -v xcodebuild > /dev/null 2>&1; then
     echo "${fg[red]}❌ xcodebuild not found. Install Xcode, then run:${reset_color}"
@@ -55,6 +66,15 @@ echo "${fg[blue]}▸ Checking version strings and checksums${reset_color}"
 # whose bundled copy is stale installs an engine older than the one this tag
 # publishes - and nothing downstream would catch it.
 "$REPO_ROOT/tools/sync_engine_resources.sh" --check
+
+if (( ! SKIP_TESTS )); then
+    echo "${fg[blue]}▸ Running Swift unit tests${reset_color}"
+    swift test --package-path "$REPO_ROOT/GuideApp"
+    if command -v bats > /dev/null 2>&1; then
+        echo "${fg[blue]}▸ Running Bats shell tests${reset_color}"
+        bats "$REPO_ROOT/tests/"
+    fi
+fi
 
 echo "${fg[blue]}▸ Building $APP_NAME $VERSION (Release, universal)${reset_color}"
 rm -rf "$DERIVED"
@@ -110,6 +130,7 @@ ditto -c -k --sequesterRsrc --keepParent "$APP" "$DIST/$BASENAME.zip"
 
 echo "${fg[blue]}▸ Packaging $BASENAME.dmg${reset_color}"
 STAGING="$(mktemp -d "${TMPDIR:-/tmp}/macupdaterguide-dmg.XXXXXX")"
+trap 'rm -rf "$STAGING"' EXIT
 ditto "$APP" "$STAGING/$APP_NAME.app"
 # The drag-and-drop target. Without it the disk image opens onto an app with
 # nowhere obvious to go.

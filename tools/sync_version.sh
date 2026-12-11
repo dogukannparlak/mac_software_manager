@@ -110,4 +110,4 @@ if (( CHECK_ONLY )); then
 fi
 
 echo "✅ Version $VERSION applied."
-echo "ℹ️  Remember to run ./tools/generate_checksums.sh afterwards."
+echo "ℹ️  Remember to run ./tools/sync_engine_resources.sh and ./tools/generate_checksums.sh afterwards."

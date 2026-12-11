@@ -39,18 +39,26 @@ engine_library_names() {
 }
 
 @test "the engine's LIB_NAMES and the app's libraryNames are identical" {
-    local engine_list swift_list
+    local engine_list swift_list setup_list checksums_list
     engine_list="$(engine_library_names)"
     swift_list="$(swift_library_names)"
+    setup_list="$(grep -E '^LIB_NAMES=\(' "$REPO_ROOT/setup_mac.sh" | sed -e 's/^LIB_NAMES=(//' -e 's/)$//' | tr ' ' '\n' | grep -v '^$')"
+    checksums_list="$(awk '/^DISTRIBUTED_FILES=\(/,/^\)/' "$REPO_ROOT/tools/generate_checksums.sh" | grep -E '^\s*lib/' | sed -e 's/^[[:space:]]*lib\///' -e 's/\.sh[[:space:]]*$//')"
 
     [ -n "$engine_list" ]
     [ -n "$swift_list" ]
+    [ -n "$setup_list" ]
+    [ -n "$checksums_list" ]
 
-    if [ "$engine_list" != "$swift_list" ]; then
+    if [ "$engine_list" != "$swift_list" ] || [ "$engine_list" != "$setup_list" ] || [ "$engine_list" != "$checksums_list" ]; then
         echo "update_system.1h.sh LIB_NAMES:" >&2
         echo "$engine_list" >&2
         echo "BundledEngine.swift libraryNames:" >&2
         echo "$swift_list" >&2
+        echo "setup_mac.sh LIB_NAMES:" >&2
+        echo "$setup_list" >&2
+        echo "generate_checksums.sh DISTRIBUTED_FILES (lib):" >&2
+        echo "$checksums_list" >&2
         return 1
     fi
 }

@@ -53,12 +53,22 @@ CHECK_ONLY=0
 
 if (( CHECK_ONLY )); then
     stale=0
+    typeset -A expected_files
     for file in "${ENGINE_FILES[@]}"; do
+        expected_files[$file]=1
         if [[ ! -f "$DEST/$file" ]]; then
             echo "${fg[red]}❌ missing from the app bundle: $file${reset_color}"
             stale=1
         elif ! cmp -s "$REPO_ROOT/$file" "$DEST/$file"; then
             echo "${fg[red]}❌ out of date in the app bundle: $file${reset_color}"
+            stale=1
+        fi
+    done
+    local existing rel
+    for existing in "$DEST"/*.sh(N) "$DEST"/lib/*.sh(N); do
+        rel="${existing#"$DEST"/}"
+        if [[ -z "${expected_files[$rel]}" ]]; then
+            echo "${fg[red]}❌ unexpected extra file in the app bundle: $rel${reset_color}"
             stale=1
         fi
     done
@@ -71,8 +81,17 @@ if (( CHECK_ONLY )); then
 fi
 
 mkdir -p "$DEST/lib"
+typeset -A expected_files
 for file in "${ENGINE_FILES[@]}"; do
+    expected_files[$file]=1
     cp "$REPO_ROOT/$file" "$DEST/$file"
+done
+local existing rel
+for existing in "$DEST"/*.sh(N) "$DEST"/lib/*.sh(N); do
+    rel="${existing#"$DEST"/}"
+    if [[ -z "${expected_files[$rel]}" ]]; then
+        rm -f "$existing"
+    fi
 done
 # Executable in the tree it is copied from, and the installer chmods what it
 # installs - but a resource that arrives with its bit already set is one less

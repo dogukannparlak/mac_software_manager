@@ -66,6 +66,9 @@ if (( DO_CLEAN )); then
 fi
 
 if (( DO_BUILD )); then
+    if [[ -x "$PROJECT_DIR/../tools/sync_engine_resources.sh" ]]; then
+        "$PROJECT_DIR/../tools/sync_engine_resources.sh" --check
+    fi
     echo "🔨 Building $APP_NAME ($CONFIGURATION)..."
     BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/macupdaterguide-build.XXXXXX")"
 
