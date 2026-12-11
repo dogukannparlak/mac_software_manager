@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A rounded icon tile in the style System Settings uses for its sections.
@@ -83,38 +84,52 @@ struct FailureBanner: View {
                 Text(headline ?? evidence)
                     .font(compact ? .caption : .callout)
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
                     .lineLimit(compact ? 3 : 8)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if headline != nil, !evidence.isEmpty {
-                    // No withAnimation: this banner also renders inside the
-                    // MenuBarExtra(.window) panel, and an animated height
-                    // change there crashes AppKit mid-transition. A plain
-                    // toggle still redraws instantly; it just skips the
-                    // slide.
-                    Button {
-                        showsEvidence.toggle()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .rotationEffect(.degrees(showsEvidence ? 90 : 0))
-                            Text(UIStrings.failureDetails[loc.language])
-                                .font(.caption)
+                    // No withAnimation and no `.textSelection(.enabled)` on
+                    // dynamically-toggled Text: inside MenuBarExtra(.window)
+                    // and NavigationSplitView headers, AppKit's selectable
+                    // text hosting crashes when height changes dynamically.
+                    HStack(spacing: 10) {
+                        Button {
+                            showsEvidence.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .rotationEffect(.degrees(showsEvidence ? 90 : 0))
+                                Text(UIStrings.failureDetails[loc.language])
+                                    .font(.caption)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+
+                        if showsEvidence {
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(evidence, forType: .string)
+                            } label: {
+                                Label(UIStrings.copyDetails[loc.language], systemImage: "doc.on.doc")
+                                    .font(.caption)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
                     .padding(.top, 4)
 
                     if showsEvidence {
-                        Text(evidence)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 2)
+                        ScrollView {
+                            Text(evidence)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: compact ? 120 : 180)
+                        .padding(.top, 2)
                     }
                 }
 

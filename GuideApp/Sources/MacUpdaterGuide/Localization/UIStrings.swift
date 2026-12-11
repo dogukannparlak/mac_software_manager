@@ -357,5 +357,6 @@ extension UIStrings {
     )
     /// The banner's toggle for whatever brew/mas printed.
     static let failureDetails = Localized("Details", "Ayrıntılar")
+    static let copyDetails = Localized("Copy", "Kopyala")
     static let dismissFailure = Localized("Dismiss", "Kapat")
 }

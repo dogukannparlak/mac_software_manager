@@ -192,7 +192,7 @@ struct OnboardingSheet: View {
         if !onboarding.log.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Button {
-                    withAnimation(.easeInOut(duration: 0.15)) { showsLog.toggle() }
+                    showsLog.toggle()
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.right")
@@ -206,14 +206,13 @@ struct OnboardingSheet: View {
                 .foregroundStyle(.secondary)
 
                 if showsLog {
-                    // Selectable, because the useful thing to do with a line
-                    // of brew output is paste it somewhere.
-                    Text(onboarding.log.joined(separator: "\n"))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        Text(onboarding.log.joined(separator: "\n"))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 180)
                 }
             }
         }
