@@ -140,6 +140,7 @@ final class DebugFixturesTests: XCTestCase {
         XCTAssertEqual(raw.trimmingCharacters(in: .whitespacesAndNewlines), UpdateProgressParsingTests.canonicalLine)
     }
 
+    @MainActor
     func testProgressFixtureParsesForEveryPhaseTheShellCanWrite() {
         for phase in DebugProgressSimulator.phaseTokens {
             let raw = DebugFixtures.progress(state: "running", phase: phase, item: "alt-tab")
@@ -150,6 +151,7 @@ final class DebugFixturesTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testProgressFixtureParsesForEveryState() {
         for state in DebugProgressSimulator.stateTokens {
             let parsed = UpdateProgress.parse(

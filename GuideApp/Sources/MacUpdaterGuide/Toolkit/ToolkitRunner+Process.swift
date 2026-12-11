@@ -183,7 +183,7 @@ extension ToolkitController {
         arguments: [String],
         extraEnvironment: [String: String] = [:],
         captureStandardOutput: Bool = false,
-        onExit: @escaping (ProcessOutcome) -> Void
+        onExit: @escaping @MainActor @Sendable (ProcessOutcome) -> Void
     ) -> Process? {
         let process = Process()
         process.executableURL = URL(filePath: "/bin/zsh")

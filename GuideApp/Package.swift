@@ -17,12 +17,14 @@ let package = Package(
             // at setup time. Kept in step with the repository root by
             // tools/sync_engine_resources.sh - see that script for why the
             // files are copies and not symlinks.
-            resources: [.copy("EngineResources")]
+            resources: [.copy("EngineResources")],
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         ),
         .testTarget(
             name: "MacUpdaterGuideTests",
             dependencies: ["MacUpdaterGuide"],
-            path: "Tests/MacUpdaterGuideTests"
+            path: "Tests/MacUpdaterGuideTests",
+            swiftSettings: [.enableExperimentalFeature("StrictConcurrency")]
         )
     ]
 )

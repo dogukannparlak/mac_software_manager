@@ -151,7 +151,7 @@ enum CLIToolCategorizer {
     /// description" text, this formula belongs to `category`. Ordered by
     /// priority - the first rule that matches wins, so put more specific
     /// phrases before broader ones.
-    private struct Rule<Category> {
+    private struct Rule<Category: Sendable>: Sendable {
         let category: Category
         let keywords: [String]
     }
