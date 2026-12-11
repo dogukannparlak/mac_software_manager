@@ -67,6 +67,17 @@ struct FailureBanner: View {
     private var headline: String? { failure.reason.headline(for: loc.language) }
     private var evidence: String { failure.reason.evidence }
 
+    /// Caps very large shell dumps (e.g. thousands of `chgrp` lines) so
+    /// SwiftUI/CoreText never tries to lay out a 100 KB+ single `Text` run.
+    /// The Copy button still copies the full `evidence`.
+    private var displayEvidence: String {
+        let maxChars = 4_000
+        guard evidence.count > maxChars else { return evidence }
+        let head = evidence.prefix(1_800)
+        let tail = evidence.suffix(1_800)
+        return "\(head)\n\n… (\(evidence.count - 3_600) chars omitted) …\n\n\(tail)"
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -123,7 +134,7 @@ struct FailureBanner: View {
 
                     if showsEvidence {
                         ScrollView {
-                            Text(evidence)
+                            Text(displayEvidence)
                                 .font(.caption.monospaced())
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
