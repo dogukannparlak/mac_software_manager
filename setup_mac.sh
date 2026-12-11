@@ -162,7 +162,12 @@ download_with_failover() {
         return 0
     fi
 
-    echo "⚠️ Primary source (Github) failed. Trying backup..."
+    if [[ -z "$URL_BACKUP_BASE" ]]; then
+        echo "⚠️ Primary source (GitHub) failed and no backup mirror is configured."
+        return 1
+    fi
+
+    echo "⚠️ Primary source (GitHub) failed. Trying backup..."
 
     # Try Backup (Codeberg)
     if curl -fLsS --proto '=https' --tlsv1.2 --connect-timeout 8 "$URL_BACKUP_BASE/$file_name" -o "$output_path"; then
@@ -179,6 +184,8 @@ remote_expected_hash() {
     local base_url="$1"
     local file_name="$2"
     local sums=""
+
+    [[ -n "$base_url" ]] || return 1
 
     sums=$(curl -fLsS --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 20 \
         "$base_url/SHA256SUMS" 2>/dev/null) || return 1
@@ -237,7 +244,9 @@ verify_download() {
         return 1
     fi
 
-    if expected_other=$(remote_expected_hash "$other_base" "$file_name"); then
+    if [[ -z "$other_base" ]]; then
+        echo "✅ Integrity verified for $file_name (GitHub only - no backup mirror configured)."
+    elif expected_other=$(remote_expected_hash "$other_base" "$file_name"); then
         if [[ "$expected_other" != "$expected_same" ]]; then
             echo "❌ Integrity: GitHub and Codeberg publish different checksums for $file_name."
             return 1
@@ -722,10 +731,10 @@ if [[ -f "$CONFIG_FILE" ]]; then
     echo ""
 
     # Stay on the channel the user is actually on, otherwise this re-install
-    # would hand a beta user the stable plugin while the config still says develop.
-    if [[ "$EXISTING_BRANCH" == "develop" ]]; then
-        URL_PRIMARY_BASE="${URL_PRIMARY_BASE%/main}/develop"
-        echo "${fg[yellow]}Beta channel active: components will be fetched from 'develop'.${reset_color}"
+    # would hand a beta/custom-branch user the main plugin while config keeps the old branch.
+    if [[ -n "$EXISTING_BRANCH" && "$EXISTING_BRANCH" != "main" && "$EXISTING_BRANCH" =~ '^[A-Za-z0-9._/-]+$' ]]; then
+        URL_PRIMARY_BASE="${URL_PRIMARY_BASE%/main}/$EXISTING_BRANCH"
+        echo "${fg[yellow]}Custom update channel active: components will be fetched from '$EXISTING_BRANCH'.${reset_color}"
         echo ""
     fi
 fi
@@ -860,9 +869,17 @@ elif ask_confirmation "Do you want to run the application migration? (Scanning a
         CASKROOM_PATH="/usr/local/Caskroom"
     fi
 
-    # Pre-fetch installed casks for robust detection
+    # Pre-fetch installed casks for robust detection (tolerate a broken cask)
     if command -v brew &> /dev/null; then
-        INSTALLED_CASKS_STR=" $(brew list --cask | tr '\n' ' ') "
+        local cask_list=""
+        if ! cask_list="$(brew list --cask 2>/dev/null)"; then
+            cask_list=""
+            local cask_dir
+            for cask_dir in "$CASKROOM_PATH"/*(N/); do
+                cask_list+="${cask_dir:t}"$'\n'
+            done
+        fi
+        INSTALLED_CASKS_STR=" $(print -r -- "$cask_list" | tr '\n' ' ') "
     else
         INSTALLED_CASKS_STR=""
     fi
@@ -1210,7 +1227,17 @@ elif ask_confirmation "Do you want to run the application migration? (Scanning a
                     backup_app "$app_path" "$backup_path"
                     needs_sudo=$USED_SUDO
 
-                    [[ "$source" == "HOMEBREW" ]] && brew uninstall --cask "$(echo "$app" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')" 2>/dev/null || true
+                    if [[ "$source" == "HOMEBREW" ]]; then
+                        local uninstall_token="" cand=""
+                        for cand in $(cask_token_candidates "$app"); do
+                            if [[ "$INSTALLED_CASKS_STR" == *" $cand "* ]]; then
+                                uninstall_token="$cand"
+                                break
+                            fi
+                        done
+                        [[ -z "$uninstall_token" ]] && uninstall_token=$(echo "$app" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+                        brew uninstall --cask "$uninstall_token" 2>/dev/null || true
+                    fi
 
                     if mas install "$mas_id"; then
                         echo "Migration successful!"
@@ -1255,6 +1282,7 @@ elif ask_confirmation "Do you want to run the application migration? (Scanning a
 
                             # Remember the answer so the next run matches it directly
                             if ! lookup_token_override "$app" >/dev/null; then
+                                mkdir -p "$APP_DIR"
                                 print -r -- "$app|$user_token" >> "$TOKEN_MAP_FILE"
                                 echo "${fg[green]}Saved mapping to $TOKEN_MAP_FILE${reset_color}"
                             fi
@@ -1371,11 +1399,11 @@ echo ""
 echo "Selected terminal: ${fg[cyan]}$SELECTED_TERMINAL${reset_color}"
 
 # Carry over settings this wizard does not ask about, so a re-run never drops a
-# user off the beta channel or silently re-enables autostart.
+# user off their configured channel or silently re-enables autostart.
 WRITE_BRANCH="main"
-case "$EXISTING_BRANCH" in
-    "main"|"develop") WRITE_BRANCH="$EXISTING_BRANCH" ;;
-esac
+if [[ -n "$EXISTING_BRANCH" && "$EXISTING_BRANCH" =~ '^[A-Za-z0-9._/-]+$' ]]; then
+    WRITE_BRANCH="$EXISTING_BRANCH"
+fi
 
 WRITE_AUTOSTART="1"
 [[ "$EXISTING_AUTOSTART" == "0" ]] && WRITE_AUTOSTART="0"
