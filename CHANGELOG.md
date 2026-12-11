@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The menu bar lists pending updates from npm, pipx, uv, Cargo and other
+  sources, even when those are the only packages with updates.
+  Update Everything appears when the selected mode can act on a pending item.
+- A queued tool cannot be started a second time from its context menu.
+  Per-item progress ignores old records, catches fast Terminal runs and
+  reports a failed process when no result record is available.
+- Bulk runs preserve cached lists when post-update verification fails and
+  show the affected items as unverified in history. Homebrew formula and
+  cask verification distinguishes packages that share a token.
+- The engine rejects incomplete or unsupported single-update requests.
+  Local tools without registry support no longer cut short other version checks.
+- Setup verifies remote library downloads and locates its fallback files
+  when launched from another directory. Re-running setup preserves package
+  source preferences, which the app now recognizes in its settings checks.
+- App bundle metadata is read directly from `Info.plist`, so migration and
+  update checks can read it even when the preferences service is unavailable.
+
 ## [1.7.1] - 2026-11-11
 
 ### Changed
