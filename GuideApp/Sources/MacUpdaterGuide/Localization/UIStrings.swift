@@ -603,12 +603,12 @@ extension UIStrings {
     )
     static let migrateExplain = Localized(
         """
-        Scanning only reads what is already on your Mac - the cask descriptions         Homebrew ships and each app's own \
-        version information. Nothing is         downloaded, installed or moved until you pick something.
+        Scanning only reads what is already on your Mac - the cask descriptions Homebrew ships and each app's own \
+        version information. Nothing is downloaded, installed or moved until you pick something.
         """,
         """
-        Tarama yalnızca Mac'inizde hâlihazırda bulunanları okur: Homebrew'in         getirdiği cask tanımlarını ve her \
-        uygulamanın kendi sürüm bilgisini.         Siz bir şey seçene kadar hiçbir şey indirilmez, kurulmaz veya taşınmaz.
+        Tarama yalnızca Mac'inizde hâlihazırda bulunanları okur: Homebrew'in getirdiği cask tanımlarını ve her \
+        uygulamanın kendi sürüm bilgisini. Siz bir şey seçene kadar hiçbir şey indirilmez, kurulmaz veya taşınmaz.
         """
     )
     static let migrateScanButton = Localized("Start Scan", "Taramayı Başlat")
@@ -670,13 +670,13 @@ extension UIStrings {
     )
     static let migrateConfirmBody = Localized(
         """
-        Homebrew will not take over a copy that differs from the version it         ships, so this downloads the cask's \
-        version and puts it in place of the         application you have. Your copy is moved aside first and put back if         the \
+        Homebrew will not take over a copy that differs from the version it ships, so this downloads the cask's \
+        version and puts it in place of the application you have. Your copy is moved aside first and put back if the \
         install fails.
         """,
         """
-        Homebrew, getirdiği sürümden farklı bir kopyayı devralmaz; bu yüzden         cask'in sürümü indirilip elinizdeki \
-        uygulamanın yerine konur. Kopyanız         önce bir kenara alınır ve kurulum başarısız olursa geri konur.
+        Homebrew, getirdiği sürümden farklı bir kopyayı devralmaz; bu yüzden cask'in sürümü indirilip elinizdeki \
+        uygulamanın yerine konur. Kopyanız önce bir kenara alınır ve kurulum başarısız olursa geri konur.
         """
     )
     static let migrateConfirmDowngrade = Localized(
@@ -691,10 +691,10 @@ extension UIStrings {
     )
     static let migrateEngineTooOldDetail = Localized(
         """
-        The installed engine cannot look for apps to move. Re-run setup_mac.sh         to install a version that can.
+        The installed engine cannot look for apps to move. Re-run setup_mac.sh to install a version that can.
         """,
         """
-        Kurulu motor taşınacak uygulamaları arayamıyor. Bunu yapabilen bir         sürüm kurmak için setup_mac.sh'yi yeniden çalıştırın.
+        Kurulu motor taşınacak uygulamaları arayamıyor. Bunu yapabilen bir sürüm kurmak için setup_mac.sh'yi yeniden çalıştırın.
         """
     )
     /// Shown under a needs-root row: the engine will not escalate, so the one
