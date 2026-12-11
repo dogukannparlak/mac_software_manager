@@ -59,6 +59,7 @@ struct ProgressBanner: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .help(UIStrings.cancelUpdate[loc.language])
+                .accessibilityLabel(Text(UIStrings.cancelUpdate[loc.language]))
             }
         }
         .padding(compact ? 10 : 14)

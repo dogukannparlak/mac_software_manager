@@ -331,7 +331,7 @@ private struct CandidateRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 if let isSelected {
-                    Toggle("", isOn: isSelected)
+                    Toggle(candidate.appName, isOn: isSelected)
                         .labelsHidden()
                         .toggleStyle(.checkbox)
                         .disabled(status != nil)
@@ -420,6 +420,7 @@ private struct CandidateRow: View {
                     Image(systemName: "arrow.up.right.square")
                 }
                 .help(UIStrings.migrateViewCask[loc.language])
+                .accessibilityLabel(Text(UIStrings.migrateViewCask[loc.language]))
             }
 
             switch status {
@@ -510,6 +511,7 @@ private struct BlockedRow: View {
                     Image(systemName: "arrow.up.right.square")
                 }
                 .help(UIStrings.migrateViewCask[loc.language])
+                .accessibilityLabel(Text(UIStrings.migrateViewCask[loc.language]))
             }
         }
         .padding(.vertical, 7)

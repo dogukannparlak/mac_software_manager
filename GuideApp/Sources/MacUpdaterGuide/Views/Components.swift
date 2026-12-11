@@ -139,6 +139,7 @@ struct FailureBanner: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .help(UIStrings.dismissFailure[loc.language])
+            .accessibilityLabel(Text(UIStrings.dismissFailure[loc.language]))
         }
         .padding(compact ? 10 : 14)
         .frame(maxWidth: .infinity, alignment: .leading)

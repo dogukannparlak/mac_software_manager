@@ -200,6 +200,7 @@ private struct InstalledAppRow: View {
                                 .font(.caption)
                                 .foregroundStyle(.blue)
                                 .help(UIStrings.manuallyMappedHelp[loc.language])
+                                .accessibilityLabel(Text(UIStrings.manuallyMappedHelp[loc.language]))
                         }
                     }
                 } else if let identifier = app.bundleIdentifier {
@@ -228,6 +229,7 @@ private struct InstalledAppRow: View {
                         .font(.caption)
                         .foregroundStyle(.blue)
                         .help(UIStrings.customLinksHelp[loc.language])
+                        .accessibilityLabel(Text(UIStrings.customLinksHelp[loc.language]))
                 }
 
                 ExternalLinkButton(
@@ -251,6 +253,7 @@ private struct InstalledAppRow: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(UIStrings.moreOptions[loc.language])
+                .accessibilityLabel(Text(UIStrings.moreOptions[loc.language]))
             }
             .frame(width: 76, alignment: .trailing)
 
@@ -412,6 +415,7 @@ private struct ExternalLinkButton: View {
         .foregroundStyle(url == nil ? Color.secondary.opacity(0.35) : tint)
         .disabled(url == nil)
         .help(url?.absoluteString ?? "")
+        .accessibilityLabel(Text(pageTitle[loc.language]))
         .confirmationDialog(
             pageTitle[loc.language],
             isPresented: $isConfirming,

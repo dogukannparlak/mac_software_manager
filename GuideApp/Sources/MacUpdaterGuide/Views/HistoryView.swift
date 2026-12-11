@@ -180,6 +180,8 @@ private struct HistoryRow: View {
                     Image(systemName: "arrow.up.right.square")
                 }
                 .buttonStyle(.borderless)
+                .help(UIStrings.openInBrowser[loc.language])
+                .accessibilityLabel(Text(UIStrings.openInBrowser[loc.language]))
             }
         }
         .padding(.vertical, 5)
