@@ -277,4 +277,37 @@ extension UIStrings {
         güncellemeleri bir terminal penceresinde izleyebilir (ve durdurabilir)siniz.
         """
     )
+
+    // MARK: - macOS Permissions
+
+    static let sectionPermissions = Localized("macOS Permissions", "macOS İzinleri")
+    static let sectionPermissionsHelp = Localized(
+        "Grant these in System Settings for Terminal and MacUpdaterGuide if updates or app migrations fail with permission errors.",
+        "Güncelleme veya Homebrew'e taşıma izin hatası verirse Sistem Ayarları'nda Terminal ve MacUpdaterGuide için bu izinleri açın."
+    )
+    static let openPrivacySettings = Localized("Privacy & Security…", "Gizlilik ve Güvenlik…")
+    static let openPermissionPane = Localized("Open Settings", "İzni Aç")
+    static let permStatusAllowed = Localized("Allowed", "Açık")
+    static let permStatusOff = Localized("Off", "Kapalı")
+
+    static let permAppManagement = Localized("App Management", "Uygulama Yönetimi")
+    static let permAppManagementHelp = Localized(
+        "Allows updating or adopting apps inside /Applications (e.g. Google Chrome) without 'Operation not permitted'.",
+        "/Applications içindeki uygulamaları (ör. Google Chrome) 'Operation not permitted' hatası olmadan güncelleyip taşıyabilmeyi sağlar."
+    )
+    static let permAutomation = Localized("Automation", "Otomasyon")
+    static let permAutomationHelp = Localized(
+        "Allows opening Terminal or iTerm2 windows directly when 'Run updates in Terminal' is enabled.",
+        "'Güncellemeleri Terminal'de çalıştır' açıkken Terminal veya iTerm2 penceresini doğrudan açabilmeyi sağlar."
+    )
+    static let permNotifications = Localized("Notifications", "Bildirimler")
+    static let permNotificationsHelp = Localized(
+        "Shows native macOS alerts when updates are available or finish.",
+        "Yeni güncelleme bulunduğunda veya işlem bittiğinde macOS bildirimi gösterir."
+    )
+    static let permFullDiskAccess = Localized("Full Disk Access (Optional)", "Tam Disk Erişimi (İsteğe Bağlı)")
+    static let permFullDiskAccessHelp = Localized(
+        "Only needed if system-protected app bundles or caches report access denials.",
+        "Yalnızca sistem korumalı uygulama paketleri veya önbellekler erişim hatası verirse gerekir."
+    )
 }

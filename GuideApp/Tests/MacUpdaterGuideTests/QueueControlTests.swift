@@ -6,6 +6,8 @@ final class QueueControlTests: XCTestCase {
 
     func testPauseQueueHoldsNewItemsUntilResumed() {
         let controller = ToolkitController(preferences: AppPreferences())
+        // Isolate from any live run's shared progress file on the developer's Mac.
+        controller.progress = nil
         let item = UpdateItem(
             id: "cask:raycast",
             source: .cask,
@@ -110,5 +112,12 @@ final class QueueControlTests: XCTestCase {
         controller.progress = failed
         controller.dismissProgress()
         XCTAssertNil(controller.progress)
+    }
+
+    func testAllSystemPermissionsProvideSystemSettingsDeepLinks() {
+        for permission in SystemPermission.allCases {
+            XCTAssertNotNil(permission.settingsURL)
+            XCTAssertEqual(permission.settingsURL?.scheme, "x-apple.systempreferences")
+        }
     }
 }

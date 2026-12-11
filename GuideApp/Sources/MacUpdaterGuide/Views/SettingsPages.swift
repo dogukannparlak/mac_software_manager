@@ -188,6 +188,8 @@ struct GeneralSettingsPage: View {
                     }
                 }
             }
+
+            PermissionsSettingsCard()
         }
         .task {
             settings.load()
