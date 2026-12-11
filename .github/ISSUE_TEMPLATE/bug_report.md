@@ -63,9 +63,7 @@ paste here
 - If the engine misbehaves here, it is an engine bug and the app is reporting it faithfully.
 - If the engine looks right but the app disagrees, it is an app or cache-format bug.
 
-Running with no arguments instead renders the menu from the cache alone and
-never touches the network — useful for separating a stale cache from a failing
-update.
+Running `refresh_cache force` rebuilds the cache without upgrading anything — useful for separating a stale cache from a failing update.
 
 ## Anything else
 

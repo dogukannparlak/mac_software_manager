@@ -8,16 +8,17 @@ Tick what applies. Every box below is something CI actually runs, so an
 unticked box that should be ticked is a red build, not a style note.
 
 - [ ] **Branch and target.** Branched off `main` as `feature/<name>` or
-      `fix/<name>`, and this PR targets `main`. (`origin` carries only `main`
-      and `feature/debug-page` — there is no `develop` branch, despite the
-      `Beta (Develop)` option the engine's update-channel dialog offers.)
+      `fix/<name>`, and this PR targets `main`. (There is no `develop` branch
+      on `origin`, despite the `Beta (Develop)` option the engine's
+      update-channel dialog offers.)
 
-- [ ] **Version and checksums, if I touched a distributed script.** Changing
+- [ ] **Version, EngineResources, and checksums, if I touched a distributed script.** Changing
       `setup_mac.sh`, `uninstall.sh`, `update_system.1h.sh` or any `lib/*.sh`
-      means running both tools and committing the result **in the same commit
+      means running these tools and committing the result **in the same commit
       as the change**:
 
       ./tools/sync_version.sh
+      ./tools/sync_engine_resources.sh
       ./tools/generate_checksums.sh
 
       A stale `SHA256SUMS` does not fail loudly at runtime — self-update

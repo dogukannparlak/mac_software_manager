@@ -33,8 +33,8 @@ this working tree", which no published checksum can describe.
 ## Running the tests
 
 ```bash
-bats tests/                          # 316 shell tests (brew install bats-core)
-swift test --package-path GuideApp   # 311 XCTest cases
+bats tests/                          # 349 shell tests (brew install bats-core)
+swift test --package-path GuideApp   # 338 XCTest cases
 ```
 
 The bats suite does not need an installed toolkit. It points `MSU_LIB_DIR` at
@@ -76,8 +76,9 @@ After changing `setup_mac.sh`, `uninstall.sh`, `update_system.1h.sh` or any
 `lib/*.sh`:
 
 ```bash
-./tools/sync_version.sh          # propagate VERSION into every file carrying one
-./tools/generate_checksums.sh    # regenerate SHA256SUMS
+./tools/sync_version.sh            # propagate VERSION into every file carrying one
+./tools/sync_engine_resources.sh   # copy the engine into GuideApp/Sources/MacUpdaterGuide/EngineResources/
+./tools/generate_checksums.sh      # regenerate SHA256SUMS
 ```
 
 Commit the result **in the same commit as the change**. A stale `SHA256SUMS`
@@ -154,8 +155,8 @@ A format change reaches **four** places in one commit:
 
 1. The **writer** — `lib/cache.sh`, `lib/updaters.sh`, `lib/selfupdate_apps.sh`
    or `lib/migrate.sh`, depending on the file.
-2. Every **shell reader** — `brew_outdated` alone has four consumers of its raw
-   field positions besides the writer (see the lockstep list in
+2. Every **shell reader** — check all shell consumers of the raw field
+   positions besides the writer (see the lockstep list in
    [CACHE_FORMAT.md](CACHE_FORMAT.md)).
 3. The **Swift reader** — `Toolkit/UpdateSnapshot.swift`,
    `UpdateProgress.swift`, `ItemRunResult.swift`, `MigrationCandidate.swift`,
@@ -176,9 +177,8 @@ Those are two different edits, and only the second is a promise the app makes.
 
 ## Branches and pull requests
 
-`origin` carries `main` and `feature/debug-page`. **There is no `develop`
-branch** — despite the `Beta (Develop)` option the engine's update-channel
-dialog still offers.
+**There is no `develop` branch on `origin`** — despite the `Beta (Develop)`
+option the engine's update-channel dialog still offers.
 
 * Branch off `main` as `feature/<name>` or `fix/<name>`. CI runs on both globs,
   so the full suite goes green before you ever open a pull request.

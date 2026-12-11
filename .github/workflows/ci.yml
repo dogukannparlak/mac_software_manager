@@ -102,7 +102,7 @@ jobs:
     # Blocks on errors only. The thresholds in .swiftlint.yml draw the line:
     # a line over 200 characters or a type body over 400 lines fails the job,
     # while the warning tier (150 / 300, file_length, identifier_name and the
-    # rest) is reported and passes. There are 30 such warnings outstanding and
+    # rest) is reported and passes. Warnings are tracked separately and there is
     # no --strict, so they do not gate a merge - but the error count is at zero
     # and stays there.
 
