@@ -177,8 +177,11 @@ extension ToolkitController {
         snapshot = UpdateSnapshot.load()
 
         let record = ItemRunResultStore.consume(itemID: item.id, since: startedAt)
-        let failed = record.map { !$0.succeeded }
-            ?? snapshot.items.contains { $0.id == item.id }
+        let failed = ItemRunResult.updateFailed(
+            record: record,
+            attemptFailed: !outcome.succeeded,
+            stillOutdated: snapshot.items.contains { $0.id == item.id }
+        )
         itemStatuses[item.id] = failed ? .failed : .succeeded
 
         if failed {
@@ -221,12 +224,8 @@ extension ToolkitController {
             itemFailureReasons[item.id] = nil
         }
 
-        // No record means the verdict above came from the outdated list. That
-        // is legitimate against an engine that predates the contract - but the
-        // user is entitled to know their row was decided by a guess, so this
-        // goes last, where it takes the banner off the symptom and puts it on
-        // the cause. A contract-capable engine that simply filed no record is
-        // a different thing and says nothing here.
+        // Warn if the engine predates result records. A compatible engine
+        // that filed no record still gets its process or cache verdict above.
         if record == nil { reportEngineContract(forRunStartedAt: startedAt) }
 
         endFractionSimulation(for: item.id)
@@ -263,8 +262,8 @@ extension ToolkitController {
 
     /// Called once a terminal-mode run's shared progress file has gone quiet.
     /// See `finishActiveItem` for the headless-concurrent equivalent; both
-    /// read the same result record, and both fall back to the same "still on
-    /// the outdated list" guess only when there is no record to read.
+    /// read the same result record. Without one, use the failure state of the
+    /// progress watch alongside the outdated list.
     ///
     /// There is no process here to take a reason from - the launcher that
     /// opened the terminal window exited long ago and the run's output went
@@ -276,8 +275,11 @@ extension ToolkitController {
         guard let active = activeSingleItem else { return }
         let startedAt = activeSingleItemStartedAt ?? .distantPast
         let record = ItemRunResultStore.consume(itemID: active.id, since: startedAt)
-        let failed = record.map { !$0.succeeded }
-            ?? snapshot.items.contains { $0.id == active.id }
+        let failed = ItemRunResult.updateFailed(
+            record: record,
+            attemptFailed: progress?.state == .failed,
+            stillOutdated: snapshot.items.contains { $0.id == active.id }
+        )
         itemStatuses[active.id] = failed ? .failed : .succeeded
         if failed {
             if let reason = record?.reason, reason.label != nil {

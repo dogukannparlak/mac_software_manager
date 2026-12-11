@@ -91,12 +91,12 @@ extension ToolkitController {
                     guard outcome.succeeded else {
                         return self.reportFailure(outcome, startedAt: startedAt)
                     }
-                    self.startProgressWatch()
+                    self.startProgressWatch(startedAt: startedAt)
                 }
             }
         } else {
-            startBulkProcess(script: script, arguments: ["run", scope])
             startProgressWatch()
+            startBulkProcess(script: script, arguments: ["run", scope])
         }
     }
 
@@ -124,7 +124,7 @@ extension ToolkitController {
                     guard outcome.succeeded else {
                         return self.reportFailure(outcome, startedAt: startedAt)
                     }
-                    self.startProgressWatch()
+                    self.startProgressWatch(startedAt: startedAt)
                 }
             }
         } else if dryRun {
@@ -169,7 +169,7 @@ extension ToolkitController {
                     guard outcome.succeeded else {
                         return self.reportFailure(outcome, startedAt: startedAt)
                     }
-                    self.startProgressWatch()
+                    self.startProgressWatch(startedAt: startedAt)
                 }
             }
         } else {
@@ -187,8 +187,8 @@ extension ToolkitController {
     /// would want to watch in a terminal.
     func checkHomebrewDatabase() {
         guard let script = scriptURL else { return report(.homebrewCheck, .toolkitMissing) }
-        startBulkProcess(script: script, arguments: ["brew_update"])
         startProgressWatch()
+        startBulkProcess(script: script, arguments: ["brew_update"])
     }
 
     // MARK: - Periodic refresh

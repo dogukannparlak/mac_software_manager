@@ -45,6 +45,7 @@ extension ToolkitController {
         guard !isScanningMigration else { return }
 
         isScanningMigration = true
+        startProgressWatch()
         // stdout, because that is where the engine puts the one answer this
         // call has to tell apart from a real failure - see `scanBusy`.
         startBulkProcess(script: script, arguments: ["scan_migration"], captureStandardOutput: true) { [weak self] outcome in
@@ -68,7 +69,6 @@ extension ToolkitController {
 
             self.loadMigrationCandidates()
         }
-        startProgressWatch()
     }
 
     /// The engine's own words for "the cache lock is taken"
@@ -148,7 +148,7 @@ extension ToolkitController {
                 guard outcome.succeeded else {
                     return self.reportFailure(outcome, startedAt: startedAt)
                 }
-                self.startProgressWatch()
+                self.startProgressWatch(startedAt: startedAt)
             }
         }
     }

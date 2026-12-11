@@ -40,6 +40,20 @@ final class ItemRunResultParsingTests: XCTestCase {
         XCTAssertEqual(result?.succeeded, true)
     }
 
+    func testFailedAttemptWithoutARecordDoesNotSucceedWhenAbsentFromTheCache() {
+        XCTAssertTrue(ItemRunResult.updateFailed(record: nil, attemptFailed: true, stillOutdated: false))
+        XCTAssertTrue(ItemRunResult.updateFailed(record: nil, attemptFailed: false, stillOutdated: true))
+        XCTAssertFalse(ItemRunResult.updateFailed(record: nil, attemptFailed: false, stillOutdated: false))
+    }
+
+    func testRunRecordTakesPrecedenceOverTheFallback() throws {
+        let success = try XCTUnwrap(ItemRunResult.parse(raw: "v1|1755400000|brew|awscli|awscli|ok|"))
+        let failure = try XCTUnwrap(ItemRunResult.parse(raw: Self.canonical))
+
+        XCTAssertFalse(ItemRunResult.updateFailed(record: success, attemptFailed: true, stillOutdated: true))
+        XCTAssertTrue(ItemRunResult.updateFailed(record: failure, attemptFailed: false, stillOutdated: false))
+    }
+
     func testAMissingVersionIsRejected() {
         // Fails closed, the same as UpdateProgress: an unversioned line is a
         // format this build cannot vouch for, not a run to report an outcome

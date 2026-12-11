@@ -64,22 +64,20 @@ struct ProgressWatch {
         self.startupTimeout = startupTimeout
     }
 
+    func progressForRun(_ latest: UpdateProgress?) -> UpdateProgress? {
+        guard let latest, latest.modified >= startedAt else { return nil }
+        return latest
+    }
+
     /// Feeds one poll of the progress file in, with the time it happened.
     /// `latest` is `nil` when there is no readable progress file at all.
     mutating func step(latest: UpdateProgress?, now: Date) -> Step {
-        if latest?.isRunning == true {
+        if let progress = progressForRun(latest) {
             sawRun = true
-            quietTicks = 0
-            return .observed
-        }
-
-        // A finished entry counts as this run's only if it was written after
-        // the watch began; anything older is an earlier run's leftover, and
-        // ending the startup phase on one would put that run's outcome on
-        // this one. A short run that finishes between two polls, never seen
-        // in the "running" state, does land here - and is a real ending.
-        if !sawRun, let latest, latest.modified >= startedAt {
-            sawRun = true
+            if progress.isRunning {
+                quietTicks = 0
+                return .observed
+            }
         }
 
         guard sawRun else {

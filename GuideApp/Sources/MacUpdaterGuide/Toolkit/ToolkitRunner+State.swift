@@ -139,14 +139,14 @@ extension ToolkitController {
     /// `ProgressWatch.startupTimeout` to write its first line (a terminal
     /// window has to open, `acquire_lock` can block for 20 seconds), and only
     /// after it has been seen does silence mean the run is over.
-    func startProgressWatch() {
+    func startProgressWatch(startedAt: Date = Date()) {
         guard progressTask == nil else { return }
 
-        let startedAt = Date()
         watchStartedAt = startedAt
         // A new run owns the file from here on; whatever the last one died
         // leaving in it is no longer what anybody is reading.
         resolvedRunAt = nil
+        progress = Self.startingUp
 
         progressTask = Task { [weak self] in
             var watch = ProgressWatch(startedAt: startedAt)
@@ -156,6 +156,7 @@ extension ToolkitController {
 
                 let latest = UpdateProgress.load()
                 let step = watch.step(latest: latest, now: Date())
+                let ownProgress = watch.progressForRun(latest)
 
                 await MainActor.run {
                     switch step {
@@ -164,7 +165,7 @@ extension ToolkitController {
                         // rather than show whatever an earlier run left there.
                         self.progress = Self.startingUp
                     case .observed, .finished:
-                        self.progress = latest
+                        self.progress = ownProgress
                     case .neverStarted:
                         self.progress = UpdateProgress(
                             state: .failed, phase: .notStarted, item: "", index: nil, total: nil
@@ -177,8 +178,8 @@ extension ToolkitController {
                     // writes real bytes into for exactly this run, is the
                     // only account of it this app has.
                     if let active = self.activeSingleItem,
-                       latest?.phase == .single,
-                       let fraction = latest?.downloadFraction {
+                       ownProgress?.phase == .single,
+                       let fraction = ownProgress?.downloadFraction {
                         self.itemFractions[active.id] = fraction
                     }
                 }

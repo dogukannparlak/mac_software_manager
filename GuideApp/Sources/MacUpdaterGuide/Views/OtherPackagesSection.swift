@@ -166,7 +166,7 @@ private struct OtherPackageRow: View {
                 Button(UIStrings.updateThis[loc.language]) {
                     toolkit.updateTool(package)
                 }
-                .disabled(isUpdating)
+                .disabled(isUpdating || toolkit.isQueuedTool(package))
             }
 
             if let revealURL {

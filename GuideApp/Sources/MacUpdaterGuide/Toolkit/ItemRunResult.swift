@@ -37,6 +37,8 @@ struct ItemRunResult: Equatable, Sendable {
         /// outdated list afterwards - the shell verifies, it does not trust
         /// an exit code.
         case stillOutdated = "still-outdated"
+        /// The package manager's post-update query failed.
+        case postCheckFailed = "post-check-failed"
         /// `mas` was killed at `MAS_UPGRADE_TIMEOUT` (lib/utils.sh) - the
         /// download outran the hang guard, which is not the same as the App
         /// Store refusing it.
@@ -98,6 +100,11 @@ struct ItemRunResult: Equatable, Sendable {
                 return Localized(
                     "The update ran, but the package is still listed as outdated.",
                     "Güncelleme çalıştı, ancak paket hâlâ güncel değil olarak listeleniyor."
+                )
+            case .postCheckFailed:
+                return Localized(
+                    "The package manager could not confirm whether the update succeeded.",
+                    "Paket yöneticisi güncellemenin başarılı olup olmadığını doğrulayamadı."
                 )
             case .timedOut:
                 return Localized(
@@ -204,6 +211,12 @@ struct ItemRunResult: Equatable, Sendable {
     let reason: Reason
 
     var succeeded: Bool { status == .ok }
+
+    /// A result record takes precedence. Without one, a process or progress
+    /// failure rules out success even when the item is absent from the cache.
+    static func updateFailed(record: ItemRunResult?, attemptFailed: Bool, stillOutdated: Bool) -> Bool {
+        record.map { !$0.succeeded } ?? (attemptFailed || stillOutdated)
+    }
 
     /// The only format version this build understands. See CACHE_FORMAT.md -
     /// the shell writer (`RESULT_FORMAT_VERSION` in lib/cache.sh) and this

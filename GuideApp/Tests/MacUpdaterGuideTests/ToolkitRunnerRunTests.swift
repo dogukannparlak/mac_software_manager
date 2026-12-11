@@ -101,4 +101,18 @@ final class ToolkitRunnerRunTests: XCTestCase {
         XCTAssertFalse(outcome.succeeded)
         XCTAssertFalse(outcome.summary.isEmpty)
     }
+
+    @MainActor
+    func testDirectUpdateLeavesAnAlreadyQueuedToolWaiting() async {
+        let toolkit = ToolkitController(preferences: AppPreferences())
+        toolkit.scriptURL = nil
+        let package = OtherPackage(source: .npm, name: "example", version: "1", location: nil, latestVersion: "2")
+        toolkit.queuedOtherPackages = [package]
+
+        toolkit.updateTool(package)
+
+        XCTAssertEqual(toolkit.queuedOtherPackages, [package])
+        XCTAssertTrue(toolkit.updatingOtherPackageIDs.isEmpty)
+        XCTAssertNil(toolkit.lastFailure)
+    }
 }

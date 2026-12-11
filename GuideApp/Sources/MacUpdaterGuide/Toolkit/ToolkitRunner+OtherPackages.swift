@@ -15,7 +15,9 @@ extension ToolkitController {
     /// anyone who wants to watch it - the same switch every other update
     /// follows.
     func updateTool(_ package: OtherPackage) {
-        guard package.isUpdatable else { return }
+        guard package.isUpdatable,
+              !updatingOtherPackageIDs.contains(package.id),
+              !isQueuedTool(package) else { return }
         guard let script = scriptURL else {
             return report(.updateItem, subject: package.name, .toolkitMissing)
         }
@@ -24,7 +26,6 @@ extension ToolkitController {
             return updateToolInTerminal(package, script: script)
         }
 
-        guard !updatingOtherPackageIDs.contains(package.id) else { return }
         updatingOtherPackageIDs.insert(package.id)
 
         _ = startProcess(
@@ -84,7 +85,7 @@ extension ToolkitController {
                 guard outcome.succeeded else {
                     return self.reportFailure(outcome, startedAt: startedAt)
                 }
-                self.startProgressWatch()
+                self.startProgressWatch(startedAt: startedAt)
             }
         }
     }

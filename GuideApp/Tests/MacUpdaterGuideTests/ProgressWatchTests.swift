@@ -53,6 +53,15 @@ final class ProgressWatchTests: XCTestCase {
         XCTAssertEqual(watch.step(latest: entry(.running, .starting, writtenAt: tick(11)), now: tick(11)), .observed)
     }
 
+    func testAnEarlierRunsRunningEntryDoesNotStartTheWatch() {
+        var watch = ProgressWatch(startedAt: start)
+        let leftover = entry(.running, .brewUpgrade, writtenAt: start.addingTimeInterval(-5))
+
+        XCTAssertNil(watch.progressForRun(leftover))
+        XCTAssertEqual(watch.step(latest: leftover, now: tick(1)), .awaitingStart)
+        XCTAssertEqual(watch.step(latest: leftover, now: start.addingTimeInterval(90)), .neverStarted)
+    }
+
     func testTheStartupWindowEndsWithAnExplicitFailure() {
         var watch = ProgressWatch(startedAt: start, startupTimeout: 90)
 
