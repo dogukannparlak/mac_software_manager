@@ -306,7 +306,7 @@ bats_require_minimum_version 1.5.0
             case "$1" in
                 list) echo "497799835  Xcode  (14.1)" ;;
                 outdated) ;;
-                *) sleep 30 ;;
+                *) exec sleep 30 ;;
             esac
             return 0
         }
@@ -334,7 +334,7 @@ bats_require_minimum_version 1.5.0
             case "$1" in
                 list) echo "497799835  Xcode  (14.1)" ;;
                 outdated) ;;
-                *) sleep 30 ;;
+                *) exec sleep 30 ;;
             esac
             return 0
         }

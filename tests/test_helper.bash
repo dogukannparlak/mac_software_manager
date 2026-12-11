@@ -35,7 +35,7 @@ setup() {
 run_zsh_fn() {
     local fn="$1"
     shift
-    HOME="$TEST_HOME" MSU_LIB_DIR="$REPO_LIB_DIR" zsh -c "source '$REPO_SCRIPT'; \"\$@\"" -- "$fn" "$@"
+    HOME="$TEST_HOME" MSU_LIB_DIR="$REPO_LIB_DIR" zsh -c "setopt NO_BG_NICE; source '$REPO_SCRIPT'; \"\$@\"" -- "$fn" "$@"
 }
 
 # Usage: run run_zsh_snippet 'zsh code that can call any function/variable
@@ -43,7 +43,7 @@ run_zsh_fn() {
 # (multiple statements, checking a variable, a loop).
 run_zsh_snippet() {
     local snippet="$1"
-    HOME="$TEST_HOME" MSU_LIB_DIR="$REPO_LIB_DIR" zsh -c "source '$REPO_SCRIPT'; $snippet"
+    HOME="$TEST_HOME" MSU_LIB_DIR="$REPO_LIB_DIR" zsh -c "setopt NO_BG_NICE; source '$REPO_SCRIPT'; $snippet"
 }
 
 # Assertions that actually fail the test.

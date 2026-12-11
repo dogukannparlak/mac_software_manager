@@ -116,7 +116,7 @@ exit 1'
     mkdir -p "$cache"
     printf 'npm|typescript|5.4.5|\n' > "$cache/other_packages"
 
-    run_with_stubs 'run_mode_tool run tool npm typescript' < /dev/null
+    run_with_stubs 'OTHER_SOURCES_LIST=npm; collect_other_outdated() { :; }; run_mode_tool run tool npm typescript' < /dev/null
     [ "$status" -eq 0 ]
     assert_contains "npm install -g typescript@latest" "$(cat "$BATS_TEST_TMPDIR/npm_calls")"
     # Logged like any other update: source, name, versions, status.
@@ -130,7 +130,7 @@ exit 1'
     mkdir -p "$cache"
     printf 'pipx|black|24.4.2|\n' > "$cache/other_packages"
 
-    run_with_stubs 'run_mode_tool run tool pipx black' < /dev/null
+    run_with_stubs 'OTHER_SOURCES_LIST=pipx; collect_other_outdated() { :; }; run_mode_tool run tool pipx black' < /dev/null
     [ "$status" -eq 3 ]
     assert_matches "*|pipx|black|24.4.2|*|black|fail|command-failed" \
         "$(tail -n 1 "$TEST_HOME/Library/Application Support/MacSoftwareUpdater/update_history.log")"
